@@ -501,8 +501,8 @@ h3{font-weight:600;font-size:.78rem;letter-spacing:.1em;color:var(--ink2)}
 .end-head h2{font-size:1rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .end-winner{font:900 2.6rem/1.05 var(--display);text-transform:uppercase;letter-spacing:.01em}
 .end-winner.resistance{color:#9e151c}
-.end-winner.hung{color:var(--ink2);letter-spacing:.04em}
-.verdict.hung{border-color:var(--line2);background:#f3f1ec}
+.end-winner.tie{color:var(--ink2);letter-spacing:.04em}
+.verdict.tie{border-color:var(--line2);background:#f3f1ec}
 .end-line{font-size:1.15rem;color:var(--ink2)}
 .assembly-hero{margin:1.2rem auto 0;max-width:54rem;display:grid;justify-items:center;gap:.6rem;text-align:center}
 .assembly-hero .hemi{width:100%;max-width:46rem}
@@ -670,6 +670,18 @@ html.proj{font-size:clamp(17px,1.3vw,34px)}
 .thr-opt small{font:600 .75rem/1.2 var(--body);text-transform:none;letter-spacing:0}
 .thr-none{width:100%;margin-top:.6rem}
 @media (max-width:640px){.thr-groups{grid-template-columns:1fr}.tac-table{font-size:.8rem}.tac-table tbody th{display:table-cell}}
+
+/* personal outcome by Loyalty card (decision 4, 2. 12. 2026) */
+.loyalty{margin:1.2rem auto 0;max-width:40rem;display:grid;gap:.5rem}
+.loyalty .sec-label{text-align:center}
+.loyalty ul{list-style:none;margin:0;padding:0;display:grid;gap:.35rem}
+.loyalty li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.5rem .8rem;border:1px solid var(--line2);border-radius:8px;background:#fff}
+.loyalty .loy-name{display:grid;text-align:left}
+.loyalty small{color:var(--ink2)}
+.loyalty .loy-res{font-weight:700;white-space:nowrap}
+.loyalty li.win{border-color:#2f7d4f;background:#eef7f0}
+.loyalty li.win .loy-res{color:#1f6038}
+.loyalty li.lose .loy-res{color:var(--muted)}
 
 </style>
 </head>
@@ -933,14 +945,14 @@ function reactionEffects(st, r){
 
 /* ---------- 4: Victory (ODLUKE.md › Kraj igre › Uslov pobede, 2. 12. 2026) ----------
    Assembly of 250 seats. After the last round the side with a majority (at least 126 seats) wins;
-   the Resistance counts as one bloc (sum of all its factions). 125 : 125 = no majority → new elections, no winner.
+   the Resistance counts as one bloc (sum of all its factions). 125 : 125 = the Regime and the Resistance roll a die; the players enter the winner (decision 4, 2. 12. 2026).
    The only early win: the Regime, from half of the game (`earlyFromRound`), if MR falls to 3 or lower.
    All earlier seat thresholds from the scenarios are replaced. */
 const MAJORITY = Math.floor(R.seats / 2) + 1;   // 126 of 250
 function assemblyOutcome(resistance, regime){
   if (resistance >= MAJORITY) return 'resistance';
   if (regime >= MAJORITY) return 'regime';
-  return 'hung';                                  // 125 : 125 – nobody can form a government
+  return 'tie';                                   // 125 : 125 – a die decides
 }
 function victoryCheck(st){
   const v = st.scenario.victory, seats = resistanceSeats(st.tracks.PR, st.tracks.PG), regime = R.seats - seats, mr = st.tracks.MR;
@@ -948,19 +960,43 @@ function victoryCheck(st){
   if (early && mr <= v.regimeEarlyMRatMost) return {winner:'regime', reason:'earlyMR', seats, regime, final:true};
   if (last){
     const o = assemblyOutcome(seats, regime);
-    return o === 'hung' ? {winner:null, reason:'hung', seats, regime, final:true}
-                        : {winner:o, reason:'majority', seats, regime, final:true};
+    if (o !== 'tie') return {winner:o, reason:'majority', seats, regime, final:true};
+    const die = st.tieDie || (st.rd && st.rd.tieDie) || null;   // entered after the physical roll
+    return {winner:die, reason: die ? 'die' : 'tie', seats, regime, final:true};
   }
   return {winner:null, reason: early ? 'none' : 'tooEarly', seats, regime, final:false};
+}
+
+/* The die winner at 125 : 125 (mutates). Works in Regroup and on the end screen. */
+function setTieWinner(st, side){
+  if (side !== 'resistance' && side !== 'regime') return false;
+  st.rd.tieDie = side;
+  const v = victoryCheck(st);
+  if (v.reason !== 'die') return false;
+  if (st.rd.victory) st.rd.victory = v;
+  if (st.ended){ st.ended = {...st.ended, ...v}; const h = (st.history || []).find(x => x.round === st.ended.round); if (h){ h.die = side; h.recapAI = {}; } }
+  st.rd.recapAI = {}; st.gameAI = {};          // summaries written before the roll are out of date
+  return true;
+}
+
+/* ---------- Personal outcome by Loyalty card (ODLUKE › Loyalty): which side each card is on at the end. ---------- */
+function loyaltySides(st){
+  const lv = polLevel(st.tracks.POL), defected = !!st.defectionAnnounced || st.tracks.MR <= R.permanentDefection.MRatMost;
+  return [ {card:'loyal', side:'resistance', active:false},
+           {card:'pact', side: lv === 2 ? 'regime' : 'resistance', active: lv === 2},
+           {card:'fear', side: lv === 4 ? 'regime' : 'resistance', active: lv === 4},
+           {card:'defect', side: defected ? 'regime' : 'resistance', active: defected} ];
 }
 
 /* ---------- Endgame: 250 seats (ODLUKE › Kraj igre) ----------
    Regime vs Resistance by PG:PR; the Resistance share is split among factions by faction points
    (sum of V of successful cards, decision 1. 12. 2026) with D'Hondt. */
 const STRAT_ORDER = ['RLE','QR','SL','PC'];
+/* Points go to the faction whose Tactic the card is, whatever strategy it was played under (decision 5, 2. 12. 2026). */
+const pointsFaction = card => STRAT_ORDER.find(s => GT_DATA.strategies[s].trait === card.tactic);
 function factionPoints(st){
   const pts = Object.fromEntries(STRAT_ORDER.map(s => [s,0]));
-  for (const p of st.pile) pts[p.as] += p.value;
+  for (const p of st.pile) pts[pointsFaction(CARD(p.id))] += p.value;
   return pts;
 }
 function assembly(st){
@@ -1208,7 +1244,7 @@ Object.assign(UI.en, {
   freeNow:'A free Retreat is available this round.', freeNot:'A free Retreat needs an Event or card that grants it. Not this round.',
   tIdle:'Press a button. The Regime leaves hearing range while it runs.', tPaid:'Paid retreat. Only the players who paid may speak.',
   tFree:'Free retreat. All Resistance players may speak.', tDone:'Time. The Regime returns to hearing range.',
-  refreshTitle:'Refresh', refreshRule:'Every Resistance player may discard as many Action Cards as they like and draw a replacement for each from the deck of Actions that did not go through.',
+  refreshTitle:'Refresh', refreshRule:'Every Resistance player may discard as many Action Cards as they like and draw a replacement for each from the deck of Actions that did not go through. If that deck is empty, draw from the main Action deck; if that one is empty too, there is no replacement.',
   aiFailRecap:'The AI summary is not available right now. The text above is enough.',
   ctxTitle:'What pays off this round', modStrat:'Strategies', modTac:'Tactics', mEvent:'event', mSpin:'Spin', mReact:n => `reaction #${n}`,
   ctxSign:'Modifier on the D10: + is easier for the Resistance, − is harder.', ctxBest:'Best', ctxWorst:'Worst',
@@ -1231,21 +1267,24 @@ Object.assign(UI.en, {
   openSec:'Open', closeSec:'Close', showRules:'Show rules', hideRules:'Hide rules', enableAI:'Enable AI summaries',
   showList:'show', readMore:'Read more', customTeaser:'Your own starting board.', pickThis:'Choose this scenario',
   seatsUnit:'seats', howSeats:'How seats are counted',
-  majorityNote:'The Resistance counts as one bloc (all its factions together). The side with at least 126 seats wins. At 125 : 125 nobody has a majority and new elections are called.',
+  majorityNote:'The Resistance counts as one bloc (all its factions together). The side with at least 126 seats wins. At 125 : 125 the Regime and the Resistance roll a die: the higher number wins (equal: roll again).',
   thrMajority:'Majority', thrEarlyMR:'Regime early win: Resistance motivation',
   end_res:(s) => `The Resistance holds a majority with ${s} of 250 seats.`,
   end_reg:(r) => `The Regime holds a majority with ${r} of 250 seats.`,
-  end_hung:'Neither side can form a government – new elections are called.',
+  end_tie:'125 : 125 – a die decides. The Regime and the Resistance roll; the higher number wins (equal: roll again).',
+  end_die_res:'The seats split 125 : 125 and the die gave the victory to the Resistance.',
+  end_die_reg:'The seats split 125 : 125 and the die gave the victory to the Regime.',
+  dieRes:'The Resistance won the roll', dieReg:'The Regime won the roll', a_die:'die winner entered',
   end_mr:mr => `Resistance motivation (MR) fell to ${mr}, so the Regime wins early.`,
-  endHung:'No majority',
-  ruleWin:r => `Victory: a majority in the assembly (at least 126 of 250 seats) after the last round; at 125 : 125 new elections are called. The Regime also wins early, from round ${r}, if MR falls to 3 or lower.`,
-  ruleCustom:'Victory is the same in every scenario: a majority of at least 126 of 250 seats after the last round, or an early Regime win if MR falls to 3 or lower from half of the game.',
+  endTie:'125 : 125 · roll a die',
+  ruleWin:r => `Victory: a majority in the assembly (at least 126 of 250 seats) after the last round; at 125 : 125 a die decides. The Regime also wins early, from round ${r}, if MR falls to 3 or lower.`,
+  ruleCustom:'Victory is the same in every scenario: a majority of at least 126 of 250 seats after the last round (at 125 : 125 a die decides), or an early Regime win if MR falls to 3 or lower from half of the game.',
   a_jump:n => `jump to phase ${n}`, a_round:n => `jump to round ${n}`,
   roundJumped:'The new round starts from the current board. Undo goes back.',
   pollEyebrow:'News · Opinion poll', pollHead:s => `The Resistance would win ${s} of 250 seats today`,
   pollText:(a,b) => `A poll by independent media shows that if elections were held today, the Resistance would win ${a} of 250 seats and the Regime ${b}.`,
   pollWhat:'What decides the game:',
-  pollConds:(c) => `a majority of at least 126 of 250 seats after the last round. At 125 : 125 there is no majority and new elections are called. The Regime can also win earlier if MR falls to ${c} or lower.`,
+  pollConds:(c) => `a majority of at least 126 of 250 seats after the last round. At 125 : 125 a die decides. The Regime can also win earlier if MR falls to ${c} or lower.`,
   pollLoyalty:'Next: the second Loyalty card is drawn.',
   electionTitle:'If elections were held now', seatsOf:'of 250 seats', seatsRes:'Resistance', seatsReg:'Regime',
   victoryTitle:'Victory check', victoryRule:'Only now, after all effects for the round are resolved. The game never ends in the middle of an Action or Reaction chain.',
@@ -1255,12 +1294,13 @@ Object.assign(UI.en, {
   vReg_earlyMR:(mr,c) => `The Regime wins early: MR has fallen to ${mr} (${c} or lower).`,
   vRes_majority:(s,r) => `The Resistance has a majority: ${s} : ${r}. The Resistance wins.`,
   vReg_majority:(s,r) => `The Regime has a majority: ${r} : ${s}. The Regime wins.`,
-  vHung:(s,r) => `${s} : ${r} – nobody has a majority. New elections are called.`,
+  vTie:'125 : 125. The Regime and the Resistance roll a die; the higher number wins (equal: roll again). Enter the winner:',
+  vDie_res:'125 : 125 – the die decided: the Resistance wins.', vDie_reg:'125 : 125 – the die decided: the Regime wins.',
   nextRoundBtn:'Next round →', toEnd:'To the end of the game →',
   a_retreat:'retreat timer', a_check:'victory check', a_next:'next round', a_end:'end of game',
   endTitle:'End of the game', endRes:'The Resistance wins', endReg:'The Regime wins',
   assemblyTitle:'Assembly · 250 seats', majority:'Majority: 126 seats', points:'faction points', unassigned:'Resistance (no faction points)',
-  assemblyNote:'Seats are split between the Regime and the Resistance by PG : PR. The Resistance share is split among the factions by faction points (sum of the values of successful cards) with the D\'Hondt method.',
+  assemblyNote:'Seats are split between the Regime and the Resistance by PG : PR. The Resistance share is split among the factions by faction points (sum of the values of successful cards with that faction\'s Tactic) with the D\'Hondt method.',
   gameRecap:'Game recap', aiGame:'Write an AI recap of the game (Claude)', finalBoard:'Final board', roundsPlayed:'rounds played',
   rc_event:(id,n,d) => `Event #${id} ${n} moved POL by ${d}.`,
   rc_cards:(s,ok,no) => `The Resistance played ${s}.` + (ok ? ` Succeeded: ${ok}.` : '') + (no ? ` Failed: ${no}.` : ''),
@@ -1277,7 +1317,7 @@ Object.assign(UI.sr, {
   freeNow:'Ove runde je dostupan besplatni Tajni sastanak.', freeNot:'Besplatni Tajni sastanak daje događaj ili karta. Ove runde ga nema.',
   tIdle:'Pritisni dugme. Dok traje, Režim ne čuje šta pričate.', tPaid:'Plaćeni tajni sastanak. Pričaju samo igrači koji su platili.',
   tFree:'Besplatni tajni sastanak. Pričaju svi igrači Otpora.', tDone:'Vreme je isteklo. Režim se vraća i opet sve čuje.',
-  refreshTitle:'Zamena karte', refreshRule:'Svaki igrač Otpora može da baci koliko god karata želi i za svaku izvuče zamenu iz špila akcija koje nisu prošle.',
+  refreshTitle:'Zamena karte', refreshRule:'Svaki igrač Otpora može da baci koliko god karata želi i za svaku izvuče zamenu iz špila akcija koje nisu prošle. Ako je taj špil prazan, vuče se iz glavnog špila akcija; ako je i on prazan, nema zamene.',
   aiFailRecap:'AI sažetak trenutno nije dostupan. Tekst iznad je dovoljan.',
   ctxTitle:'Šta se ove runde isplati', modStrat:'Strategije', modTac:'Taktike', mEvent:'događaj', mSpin:'Spin', mReact:n => `reakcija #${n}`,
   ctxSign:'Modifikator na D10: plus je lakše za Otpor, minus je teže.', ctxBest:'Najpovoljnije', ctxWorst:'Najnepovoljnije',
@@ -1300,21 +1340,24 @@ Object.assign(UI.sr, {
   openSec:'Otvori', closeSec:'Zatvori', showRules:'Prikaži pravila', hideRules:'Sakrij pravila', enableAI:'Uključi AI sažetke',
   showList:'prikaži', readMore:'Pročitaj više', customTeaser:'Tvoje početno stanje table.', pickThis:'Izaberi ovaj scenario',
   seatsUnit:'mandata', howSeats:'Kako se računaju mandati',
-  majorityNote:'Otpor se računa kao blok (sve frakcije zajedno). Pobeđuje strana sa najmanje 126 mandata. Kod 125 : 125 nijedna strana nema većinu i raspisuju se novi izbori.',
+  majorityNote:'Otpor se računa kao blok (sve frakcije zajedno). Pobeđuje strana sa najmanje 126 mandata. Kod 125 : 125 Režim i Otpor bacaju kockicu: veći broj pobeđuje (isti broj: ponovo).',
   thrMajority:'Većina', thrEarlyMR:'Rana pobeda Režima: motivacija Otpora',
   end_res:(s) => `Otpor ima većinu: ${s} od 250 mandata.`,
   end_reg:(r) => `Režim ima većinu: ${r} od 250 mandata.`,
-  end_hung:'Nijedna strana ne može da formira vladu – raspisuju se novi izbori.',
+  end_tie:'125 : 125 – odlučuje kockica. Režim i Otpor bacaju; veći broj pobeđuje (isti broj: bacaju ponovo).',
+  end_die_res:'Mandati su podeljeni 125 : 125, a kockica je pobedu dala Otporu.',
+  end_die_reg:'Mandati su podeljeni 125 : 125, a kockica je pobedu dala Režimu.',
+  dieRes:'Kockicom je pobedio Otpor', dieReg:'Kockicom je pobedio Režim', a_die:'unet pobednik kockice',
   end_mr:mr => `Motivacija Otpora (MR) pala je na ${mr}, pa Režim pobeđuje ranije.`,
-  endHung:'Nema većine',
-  ruleWin:r => `Pobeda: većina u skupštini (najmanje 126 od 250 mandata) posle poslednje runde; kod 125 : 125 raspisuju se novi izbori. Režim pobeđuje i ranije, od ${r}. runde, ako MR padne na 3 ili niže.`,
-  ruleCustom:'Uslov pobede je isti u svakom scenariju: većina od najmanje 126 od 250 mandata posle poslednje runde, ili rana pobeda Režima ako MR od pola igre padne na 3 ili niže.',
+  endTie:'125 : 125 · bacanje kockice',
+  ruleWin:r => `Pobeda: većina u skupštini (najmanje 126 od 250 mandata) posle poslednje runde; kod 125 : 125 odlučuje kockica. Režim pobeđuje i ranije, od ${r}. runde, ako MR padne na 3 ili niže.`,
+  ruleCustom:'Uslov pobede je isti u svakom scenariju: većina od najmanje 126 od 250 mandata posle poslednje runde (kod 125 : 125 odlučuje kockica), ili rana pobeda Režima ako MR od pola igre padne na 3 ili niže.',
   a_jump:n => `prelaz na fazu ${n}`, a_round:n => `prelaz na rundu ${n}`,
   roundJumped:'Nova runda počinje od trenutnog stanja table. Poništi vraća prethodno stanje.',
   pollEyebrow:'Vesti · Istraživanje javnog mnjenja', pollHead:s => `Otpor bi danas osvojio ${s} od 250 mandata`,
   pollText:(a,b) => `Istraživanje nezavisnih medija pokazalo je da bi, kada bi izbori bili održani danas, Otpor osvojio ${a} od 250 mandata, a Režim ${b}.`,
   pollWhat:'Šta odlučuje igru:',
-  pollConds:(c) => `većina od najmanje 126 od 250 mandata posle poslednje runde. Kod 125 : 125 nema većine i raspisuju se novi izbori. Režim može da pobedi i ranije, ako MR padne na ${c} ili niže.`,
+  pollConds:(c) => `većina od najmanje 126 od 250 mandata posle poslednje runde. Kod 125 : 125 odlučuje kockica. Režim može da pobedi i ranije, ako MR padne na ${c} ili niže.`,
   pollLoyalty:'Sledi vučenje druge karte lojalnosti.',
   electionTitle:'Da su izbori sada', seatsOf:'od 250 mesta', seatsRes:'Otpor', seatsReg:'Režim',
   victoryTitle:'Provera pobede', victoryRule:'Tek sada, kad su svi efekti runde gotovi. Igra se nikad ne prekida usred poteza.',
@@ -1324,12 +1367,13 @@ Object.assign(UI.sr, {
   vReg_earlyMR:(mr,c) => `Režim pobeđuje ranije: MR je pao na ${mr} (${c} ili niže).`,
   vRes_majority:(s,r) => `Otpor ima većinu: ${s} : ${r}. Pobeđuje Otpor.`,
   vReg_majority:(s,r) => `Režim ima većinu: ${r} : ${s}. Pobeđuje Režim.`,
-  vHung:(s,r) => `${s} : ${r} – nijedna strana nema većinu. Raspisuju se novi izbori.`,
+  vTie:'125 : 125. Režim i Otpor bacaju kockicu; veći broj pobeđuje (isti broj: bacaju ponovo). Unesite pobednika:',
+  vDie_res:'125 : 125 – kockica je odlučila: pobeđuje Otpor.', vDie_reg:'125 : 125 – kockica je odlučila: pobeđuje Režim.',
   nextRoundBtn:'Sledeća runda →', toEnd:'Na kraj igre →',
   a_retreat:'tajmer', a_check:'provera pobede', a_next:'sledeća runda', a_end:'kraj igre',
   endTitle:'Kraj igre', endRes:'Pobeda Otpora', endReg:'Pobeda Režima',
   assemblyTitle:'Skupština · 250 mesta', majority:'Većina: 126 mesta', points:'bodova frakcije', unassigned:'Otpor (bez bodova frakcija)',
-  assemblyNote:'Mesta se prvo dele između Režima i Otpora po odnosu PG : PR. Deo Otpora se zatim deli među frakcijama po bodovima (zbir vrednosti uspelih karata), D\'Hondtovom metodom.',
+  assemblyNote:'Mesta se prvo dele između Režima i Otpora po odnosu PG : PR. Deo Otpora se zatim deli među frakcijama po bodovima (zbir vrednosti uspelih karata sa taktikom te frakcije), D\'Hondtovom metodom.',
   gameRecap:'Sažetak igre', aiGame:'Napiši AI sažetak igre (Claude)', finalBoard:'Tabla na kraju', roundsPlayed:'odigranih rundi',
   rc_event:(id,n,d) => `Događaj #${id} ${n} pomerio je POL za ${d}.`,
   rc_cards:(s,ok,no) => `Otpor je igrao strategiju ${s}.` + (ok ? ` Uspele: ${ok}.` : '') + (no ? ` Nisu uspele: ${no}.` : ''),
@@ -1339,6 +1383,24 @@ Object.assign(UI.sr, {
   rc_thr:x => `Pragovi: ${x}.`, rc_def:'Aktivirano je Trajno prebegavanje.',
   rc_round:n => `Runda ${n}`,
 });
+/* Decisions 3-5 (2. 12. 2026): die at 125 : 125, personal outcome, faction points by Tactic. */
+Object.assign(UI.en, {
+  thrDie:'Decided by die', ptsTo:f => `points go to: ${f}`,
+  loyTitle:'Personal outcome · reveal the Loyalty cards', loyWin:'wins personally', loyLose:'does not win',
+  loySide:{resistance:'with the Resistance', regime:'with the Regime'},
+  loy_loyal:'Loyal to the Resistance', loy_pact:'Conditional: Stability Pact', loy_fear:'Conditional: Fear of Escalation', loy_defect:'Permanent Defection',
+  loyWhy_pact:a => a ? 'POL ends on P2' : 'POL does not end on P2', loyWhy_fear:a => a ? 'POL ends on P4' : 'POL does not end on P4',
+  loyWhy_defect:a => a ? 'activated: MR fell to 4 or lower' : 'never activated', loyWhy_loyal:() => '',
+});
+Object.assign(UI.sr, {
+  thrDie:'Odlučila kockica', ptsTo:f => `bodovi idu frakciji: ${f}`,
+  loyTitle:'Lični ishod · otkrijte karte lojalnosti', loyWin:'lično pobeđuje', loyLose:'ne pobeđuje',
+  loySide:{resistance:'na strani Otpora', regime:'na strani Režima'},
+  loy_loyal:'Lojalan Otporu', loy_pact:'Uslovna: Pakt stabilnosti', loy_fear:'Uslovna: Strah od eskalacije', loy_defect:'Trajno prebegavanje',
+  loyWhy_pact:a => a ? 'POL je na kraju na P2' : 'POL na kraju nije na P2', loyWhy_fear:a => a ? 'POL je na kraju na P4' : 'POL na kraju nije na P4',
+  loyWhy_defect:a => a ? 'aktivirano: MR je pao na 4 ili niže' : 'nije aktivirano', loyWhy_loyal:() => '',
+});
+
 /* Professor feedback (2. 12. 2026). */
 Object.assign(UI.en, {
   legendBtn:'Legend',
@@ -1673,8 +1735,8 @@ function openPolOverview(){
   if (!m.open) m.showModal();
 }
 function pileCardHtml(p){
-  const c = CARD(p.id);
-  return `<div class="pc" style="--sc:var(--${p.as})"><b>${esc(L(c.name))}</b><span>#${c.id} · ${esc(stratName(p.as))} · ${t('lblV')} ${c.value}</span></div>`;
+  const c = CARD(p.id), f = pointsFaction(c);
+  return `<div class="pc" style="--sc:var(--${f})"><b>${esc(L(c.name))}</b><span>#${c.id} · ${esc(L(D.strategies[f].faction))} · ${t('lblV')} ${c.value}</span></div>`;
 }
 function renderPiles(){
   const pile = $('#pile');
@@ -1956,9 +2018,9 @@ function autoSummary(){
   const lang = LANG, r = S.round, key = r + ':' + lang;
   if ((S.rd.recapAI && S.rd.recapAI[lang]) || aiTried.has(key)) return;
   aiTried.add(key);
-  const prompt = recapPrompt(buildEntry(S));
+  const prompt = recapPrompt(buildEntry(S)), die = S.rd.tieDie || null;
   SAMPLE(prompt, { modelTier: 'quick' }).then(({ text }) => {
-    if (!text || !text.trim()) return;
+    if (!text || !text.trim() || (S.round === r && (S.rd.tieDie || null) !== die)) return;
     aiArrived = key;
     mutate(st => {
       if (st.round === r) st.rd.recapAI = Object.assign({}, st.rd.recapAI, {[lang]: text.trim()});
@@ -2205,7 +2267,7 @@ function outroHtml(){
     <ul class="fx-lines">${lines.map((l,i) => `<li data-i="${i}" class="${i < o.shown ? 'show' : ''}">${l.k
       ? `<b class="${l.d>0?'pos':'neg'}">${l.k} ${sgn(l.d)}</b> <span>${esc(t('trk')[l.k])}${l.from===l.to ? ' ' + t('clamped') : ` <span class="muted">(${l.from} → ${l.to})</span>`}</span>`
       : `<span>${esc(l.txt)}</span>`}</li>`).join('')}</ul>
-    <p class="muted dest">${o.what === 'card' ? (o.kind==='success' ? t('toPile') : t('toDisc')) : ''}</p></div></div>`;
+    <p class="muted dest">${o.what === 'card' ? (o.kind==='success' ? t('toPile') + ' · ' + esc(t('ptsTo')(L(D.strategies[pointsFaction(CARD(o.id))].faction))) : t('toDisc')) : ''}</p></div></div>`;
 }
 async function playOutro(o){
   const my = ++seq; skipping = false;
@@ -2401,7 +2463,7 @@ function buildEntry(st){
                      .map(x => ({from: polLevel(x.changed.POL[0]), to: polLevel(x.changed.POL[1]), source: x.source}));
   return { round:st.round, eventId:rd.eventId, polEvent: evLog && evLog.changed.POL ? evLog.changed.POL[1] - evLog.changed.POL[0] : 0,
            winner:c.winner, results:[...c.results], rresults:[...c.rresults], start:{...(rd.ctxTracks || st.tracks)}, end:{...st.tracks}, thr, def,
-           spins:[...(rd.spins || [])], levels, norm:!!c.normUsed, shield:!!c.shieldUsed, recapAI:{...(rd.recapAI || {})} };
+           spins:[...(rd.spins || [])], levels, die: rd.tieDie || null, norm:!!c.normUsed, shield:!!c.shieldUsed, recapAI:{...(rd.recapAI || {})} };
 }
 function recapText(h){
   const e = h.eventId ? ev(h.eventId) : null, out = [];
@@ -2463,10 +2525,11 @@ setInterval(() => {
     beep();
   } else if (m) m.textContent = t(timerState()==='paid'?'tPaid':timerState()==='free'?'tFree':'tDone');
 }, 250);
-/* Outcome of a victory check in one sentence (three outcomes: Resistance, Regime, no majority). */
+/* Outcome of a victory check: 'resistance', 'regime', 'tie' (125 : 125, die not entered yet) or null. */
 function outcomeOf(v){   // also reads games saved before 2. 12. 2026 (old reasons) by their seats
   if (v.reason === 'earlyMR') return 'regime';
-  if (v.reason === 'hung') return 'hung';
+  if (v.reason === 'die') return v.winner;
+  if (v.reason === 'tie' || v.reason === 'hung') return 'tie';          // 'hung': saved before the die rule
   if (v.final === false || v.reason === 'none' || v.reason === 'tooEarly') return null;
   return assemblyOutcome(v.seats, R.seats - v.seats);
 }
@@ -2474,7 +2537,8 @@ function vText(v){
   const sc = S.scenario.victory, o = outcomeOf(v), s = v.seats, r = R.seats - v.seats;
   if (!o) return v.reason === 'tooEarly' ? t('vTooEarly')(sc.earlyFromRound) : t('vNone');
   if (v.reason === 'earlyMR') return t('vReg_earlyMR')(S.tracks.MR, sc.regimeEarlyMRatMost);
-  if (o === 'hung') return t('vHung')(s, r);
+  if (o === 'tie') return t('vTie');
+  if (v.reason === 'die') return t(o === 'resistance' ? 'vDie_res' : 'vDie_reg');
   return o === 'resistance' ? t('vRes_majority')(s, r) : t('vReg_majority')(s, r);
 }
 const openSec = new Set();   // opened sections in Regroup (UI only)
@@ -2589,7 +2653,7 @@ function renderBoardTools(){
   const pb = $('#pollBtn'); if (pb) pb.onclick = openPoll;
 }
 /* Floating "next step" button: only when the real one is below the visible part of the screen. */
-const DOCK_GROUPS = [['okBtn','failBtn'], ['rOk','rFail'], ['normNo','normYes'], ['cardsBtn'], ['spinOk'], ['done3A'], ['lockR'], ['toNeg'], ['toConf'], ['toRegroup'], ['checkBtn'], ['nextBtn'], ['endBtn'], ['startBtn']];
+const DOCK_GROUPS = [['okBtn','failBtn'], ['rOk','rFail'], ['normNo','normYes'], ['cardsBtn'], ['spinOk'], ['done3A'], ['lockR'], ['toNeg'], ['toConf'], ['toRegroup'], ['checkBtn'], ['dieRes','dieReg'], ['nextBtn'], ['endBtn'], ['startBtn']];
 function renderDock(){
   const d = $('#dock'); let els = null;
   if (S.started && !outro && !$('#modal').open) for (const g of DOCK_GROUPS){ const f = g.map(id => document.getElementById(id)).filter(Boolean); if (f.length){ els = f; break; } }
@@ -2631,7 +2695,8 @@ function renderRegroup(box, live){
     if (!v) h += `<div class="actions left"><button type="button" class="btn big red" id="checkBtn">${t('checkBtn')}</button></div>`;
     else {
       h += `<p class="verdict ${outcomeOf(v) || 'none'}">${esc(vText(v))}</p><div class="actions">`;
-      h += (v.final || v.winner || S.round >= S.scenario.rounds) ? `<button type="button" class="btn big red" id="endBtn">${t('toEnd')}</button>`
+      h += outcomeOf(v) === 'tie' ? dieButtons()
+         : (v.final || v.winner || S.round >= S.scenario.rounds) ? `<button type="button" class="btn big red" id="endBtn">${t('toEnd')}</button>`
                                                     : `<button type="button" class="btn big red" id="nextBtn">${t('nextRoundBtn')}</button>`;
       h += `</div>`;
     }
@@ -2653,6 +2718,7 @@ function renderRegroup(box, live){
   };
   const nb = $('#nextBtn'); if (nb) nb.onclick = goNextRound;
   const eb = $('#endBtn'); if (eb) eb.onclick = goEnd;
+  bindDie();
 }
 /* Victory check is shown only from the early-win round (= half of the game in all three scenarios) or in the last round. */
 function checkDue(){ return S.round >= S.scenario.victory.earlyFromRound || S.round >= S.scenario.rounds; }
@@ -2680,6 +2746,7 @@ function forwardAction(){
   if (S.phase === 3 && rd.conf.stage === 'done') return {label:t('toRegroup'), fn:goRegroup};
   if (S.phase === 4){
     if (!checkDue()) return {label:t('nextRoundBtn'), fn:goNextRound};
+    if (rd.victory && outcomeOf(rd.victory) === 'tie') return null;     // first enter who won the roll
     if (rd.victory) return (rd.victory.final || rd.victory.winner || S.round >= S.scenario.rounds) ? {label:t('toEnd'), fn:goEnd} : {label:t('nextRoundBtn'), fn:goNextRound};
   }
   return null;
@@ -2729,7 +2796,7 @@ HOW TO WRITE:
 - Keep it general and understandable to players in any country: no real politicians, parties, cities or dates.
 - Tone: serious, engaging, slightly dramatic, never partisan toward real-world actors.
 - End with one sentence that sets up tension for the next round.${roundVerdict(entry) ? `
-- This was the final round of the game: instead of setting up the next round, end with the game outcome given above. If it is a hung parliament, say clearly that nobody won and new elections are called.` : ''}
+- This was the final round of the game: instead of setting up the next round, end with the game outcome given above. If the seats are split 125 : 125 and the die has not been rolled yet, say that the die will now decide and do not name a winner.` : ''}
 
 Output only the story text, no title, no headings.`;
 }
@@ -2738,9 +2805,10 @@ function finalLine(entry){
   const v = roundVerdict(entry); if (!v) return '';
   const o = outcomeOf(v), s = v.seats, r = R.seats - v.seats;
   const txt = v.reason === 'earlyMR' ? `the Regime wins early – Resistance motivation (MR) fell to ${entry.end.MR}`
+    : o === 'tie' ? `the seats are split ${s} : ${r}; a die roll will decide the winner and it has not been entered yet`
+    : v.reason === 'die' ? `the seats are split 125 : 125 and a die roll decided: the ${o === 'resistance' ? 'Resistance' : 'Regime'} wins`
     : o === 'resistance' ? `the Resistance wins with a majority, ${s} : ${r} of 250 seats`
-    : o === 'regime' ? `the Regime wins with a majority, ${r} : ${s} of 250 seats`
-    : `hung parliament ${s} : ${r} – no majority, nobody can form a government, new elections are called (no winner)`;
+    : `the Regime wins with a majority, ${r} : ${s} of 250 seats`;
   return `\n- Game outcome after this round: ${txt}`;
 }
 
@@ -2756,7 +2824,7 @@ function hemicycle(asm, mark){
   const seats = [];
   radii.forEach((r, i) => { const n = per[i]; for (let k = 0; k < n; k++){ const th = Math.PI * (1 - (n === 1 ? .5 : k / (n - 1))); seats.push({x: cx + r * Math.cos(th), y: cy - r * Math.sin(th), th, r}); } });
   seats.sort((a,b) => b.th - a.th || a.r - b.r);
-  const parties = [...STRAT_ORDER.map(s => ({key:s, n: asm.split[s], color: SEAT_COLORS[s], name: L(D.strategies[s].faction) + ' · ' + stratName(s)})),
+  const parties = [...STRAT_ORDER.map(s => ({key:s, n: asm.split[s], color: SEAT_COLORS[s], name: L(D.strategies[s].faction) + ' · ' + tacName(D.strategies[s].trait)})),
                    {key:'un', n: asm.unassigned, color:'#fff', stroke:'#1B1814', name: t('unassigned')},
                    {key:'regime', n: asm.regime, color: SEAT_COLORS.regime, name: t('seatsReg')}].filter(p => p.n > 0);
   let i = 0, g = '';
@@ -2779,6 +2847,8 @@ function hemicycle(asm, mark){
 /* The one threshold that decided the game, with a clear label (display only; rules unchanged). */
 /* One threshold on the end screen: "Majority: 126 seats" (or the early MR rule). The marker sits at seat 126. */
 function decidingThreshold(en){
+  const o = outcomeOf(en);
+  if (o === 'tie' || en.reason === 'die') return { label: t(o === 'tie' ? 'endTie' : 'thrDie'), value: '125 : 125', mark: 125, unit:false };
   if (en.reason === 'earlyMR') return { label: t('thrEarlyMR'), value: `MR ≤ ${S.scenario.victory.regimeEarlyMRatMost}`, mark: MAJORITY, unit:false };
   return { label: t('thrMajority'), value: String(MAJORITY), mark: MAJORITY, unit:true };
 }
@@ -2787,12 +2857,26 @@ function endLine(en, asm){ return outcomeSentence(en, S.tracks.MR); }
 function outcomeSentence(v, mr){
   const o = outcomeOf(v);
   if (v.reason === 'earlyMR') return t('end_mr')(mr);
-  if (o === 'hung') return t('end_hung');
+  if (o === 'tie') return t('end_tie');
+  if (v.reason === 'die') return t(o === 'resistance' ? 'end_die_res' : 'end_die_reg');
   return o === 'resistance' ? t('end_res')(v.seats) : t('end_reg')(R.seats - v.seats);
 }
 /* Was the game decided after this round? (used by the round summaries) */
-function roundVerdict(h){ const v = victoryCheck({scenario:S.scenario, tracks:h.end, round:h.round}); return v.final ? v : null; }
-function endTitleOf(o){ return o === 'resistance' ? t('endRes') : o === 'regime' ? t('endReg') : t('endHung'); }
+function roundVerdict(h){ const v = victoryCheck({scenario:S.scenario, tracks:h.end, round:h.round, tieDie:h.die}); return v.final ? v : null; }
+function endTitleOf(o){ return o === 'resistance' ? t('endRes') : o === 'regime' ? t('endReg') : t('endTie'); }
+const dieButtons = () => `<button type="button" class="btn big red" id="dieRes" data-die="resistance">${t('dieRes')}</button><button type="button" class="btn big" id="dieReg" data-die="regime">${t('dieReg')}</button>`;
+function bindDie(){
+  $$('#main [data-die]').forEach(b => b.onclick = () => {
+    for (const k of [...aiTried]) if (String(k).startsWith(S.round + ':')) aiTried.delete(k);
+    commit(t('a_die'), st => { setTieWinner(st, b.dataset.die); });
+  });
+}
+function loyaltyHtml(o){
+  return `<section class="loyalty" id="loyalty"><p class="sec-label">${t('loyTitle')}</p><ul>${loyaltySides(S).map(x => {
+    const win = x.side === o, why = t('loyWhy_' + x.card)(x.active);
+    return `<li class="${win ? 'win' : 'lose'}" data-card="${x.card}"><span class="loy-name"><b>${esc(t('loy_' + x.card))}</b><small>${esc(t('loySide')[x.side])}${why ? ' · ' + esc(why) : ''}</small></span><span class="loy-res">${t(win ? 'loyWin' : 'loyLose')}</span></li>`;
+  }).join('')}</ul></section>`;
+}
 /* "1 bod / 2 boda / 5 bodova frakcije" (Serbian plural), "1 faction point / 2 faction points" */
 function pointsLabel(n){
   if (LANG === 'en') return `${n} faction point${n === 1 ? '' : 's'}`;
@@ -2807,15 +2891,15 @@ function pointsLabel(n){
   const regimeP = hc.parties.find(p => p.key === 'regime'), unP = hc.parties.find(p => p.key === 'un');
   const facRows = STRAT_ORDER.map(s => {
     const n = asm.split[s], pts = asm.points[s];
-    return `<li class="fac${n ? '' : ' zero'}" title="${esc(stratName(s) + ' · ' + pointsLabel(pts))}"><i class="sw" style="background:${SEAT_COLORS[s]}"></i>
-      <span class="lg-name">${esc(L(D.strategies[s].faction))}<small>${esc(stratName(s))} · ${pointsLabel(pts)}</small></span><b class="lg-seats">${n}</b></li>`;
+    return `<li class="fac${n ? '' : ' zero'}" title="${esc(tacName(D.strategies[s].trait) + ' · ' + pointsLabel(pts))}"><i class="sw" style="background:${SEAT_COLORS[s]}"></i>
+      <span class="lg-name">${esc(L(D.strategies[s].faction))}<small>${esc(tacName(D.strategies[s].trait))} · ${pointsLabel(pts)}</small></span><b class="lg-seats">${n}</b></li>`;
   }).join('');
   const legend = `<li class="grp"><span class="lg-name"><b>${t('resBloc')}</b></span><b class="grp-n">${asm.resistance}</b></li>`
     + (unP ? `<li class="fac">${swatch(unP)}<span class="lg-name">${esc(unP.name)}</span><b class="lg-seats">${unP.n}</b></li>` : facRows)
     + (regimeP ? `<li class="grp reg">${swatch(regimeP)}<span class="lg-name"><b>${esc(regimeP.name)}</b></span><b class="lg-seats">${regimeP.n}</b></li>` : '');
   let h = `<div class="end-head"><h2>${t('endTitle')}</h2>
       <p class="end-winner ${o}">${endTitleOf(o)}</p>
-      <p class="end-line">${esc(endLine(en, asm))}</p></div>
+      <p class="end-line">${esc(endLine(en, asm))}</p>${o === 'tie' ? `<div class="actions">${dieButtons()}</div>` : ''}</div>
     <section class="assembly-hero" aria-label="${esc(t('assemblyTitle'))}">
       <p class="sec-label">${t('assemblyTitle')}</p>
       ${hc.svg}
@@ -2826,14 +2910,16 @@ function pointsLabel(n){
       <details class="how"><summary>${t('howSeats')}</summary>
         <p>${t('assemblyNote')}</p><p>${t('majorityNote')}</p></details>
     </section>
+    ${o === 'tie' ? '' : loyaltyHtml(o)}
     <details class="fold-d"><summary>${t('gameRecap')} <span class="muted">· ${S.history.length} ${t('roundsPlayed')}</span></summary>
       <ol class="game-recap">${S.history.map(x => `<li><b>${t('rc_round')(x.round)}.</b> ${roundAI(x) ? `<span class="ai-badge">AI</span> ${esc(roundAI(x))}` : esc(roundStory(x))}</li>`).join('')}</ol>
-      ${aiBlock('aiG', aiG, 'aiRecapLabel', 'aiGame')}
+      ${o === 'tie' ? '' : aiBlock('aiG', aiG, 'aiRecapLabel', 'aiGame')}
       <p class="sec-label" style="margin-top:.8rem">${t('finalBoard')}</p>${trackTable(first, S.tracks)}</details>
     <div class="actions"><button type="button" class="btn big" id="newGame2">${t('newGame')}</button></div>`;
   box.innerHTML = h;
   if (!live) return;
   $('#newGame2').onclick = () => $('#newBtn').click();
+  bindDie();
   $$('#main [data-tiepick]').forEach(b => b.onclick = () => commit(t('a_tie'), st => { st.ended.tiePicks = [...(st.ended.tiePicks || []), b.dataset.tiepick]; }));
   const ab = $('#aiGBtn'); if (ab) ab.onclick = () => askClaude(ab, $('#aiGOut'), gamePrompt(asm), 'aiRecapLabel', (st, txt) => { st.gameAI = Object.assign({}, st.gameAI, {[LANG]: txt}); });
 }
@@ -2841,10 +2927,10 @@ function gamePrompt(asm){
   const lang = LANG==='sr' ? 'Serbian (Latin script, ekavian)' : 'English';
   const o = outcomeOf(S.ended);
   const outcome = S.ended.reason === 'earlyMR' ? 'the Regime won early: Resistance motivation (MR) collapsed to 3 or lower'
+    : S.ended.reason === 'die' ? `the assembly split 125 : 125 and a die roll decided: the ${o === 'resistance' ? 'Resistance' : 'Regime'} won`
     : o === 'resistance' ? 'the Resistance won: it holds a majority (at least 126 of 250 seats)'
-    : o === 'regime' ? 'the Regime won: it holds a majority (at least 126 of 250 seats)'
-    : 'hung parliament: 125 : 125, no side has a majority, nobody can form a government and new elections are called – there is no winner';
-  return `You write the closing recap of a game of "Resistance Protocol", an educational board game about a decentralised civic Resistance facing a centralised Regime in a fictional country, read aloud in a classroom (30–60 seconds).\n\nWrite 5–7 sentences in ${lang}: tell how the game went round by round in broad strokes, how it ended and why, and end with one open question for the class debrief. The game has three possible outcomes: a Resistance majority, a Regime majority, or a hung parliament with new elections (no winner) – describe the one given below and never invent a winner for a hung parliament. Use ONLY these facts; do not add rules, numbers, real countries or people. Plain text.\n\nScenario: ${L(S.scenario.name)}\n${S.history.map(x => t('rc_round')(x.round) + ': ' + recapText(x)).join('\n')}\nOutcome: ${outcome}\nAssembly: Resistance ${asm.resistance}, Regime ${asm.regime} of 250; faction seats ${STRAT_ORDER.map(s => stratName(s) + ' ' + asm.split[s]).join(', ')}.`;
+    : 'the Regime won: it holds a majority (at least 126 of 250 seats)';
+  return `You write the closing recap of a game of "Resistance Protocol", an educational board game about a decentralised civic Resistance facing a centralised Regime in a fictional country, read aloud in a classroom (30–60 seconds).\n\nWrite 5–7 sentences in ${lang}: tell how the game went round by round in broad strokes, how it ended and why, and end with one open question for the class debrief. The game ends with a Resistance or a Regime victory (by majority, by a die roll at 125 : 125, or by the early Regime win) – describe the outcome given below exactly. Use ONLY these facts; do not add rules, numbers, real countries or people. Plain text.\n\nScenario: ${L(S.scenario.name)}\n${S.history.map(x => t('rc_round')(x.round) + ': ' + recapText(x)).join('\n')}\nOutcome: ${outcome}\nAssembly: Resistance ${asm.resistance}, Regime ${asm.regime} of 250; faction seats ${STRAT_ORDER.map(s => D.strategies[s].faction.en + ' ' + asm.split[s]).join(', ')}.`;
 }
 
 /* ------------------------------------------------------------------ main area */
