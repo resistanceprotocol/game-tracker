@@ -2211,7 +2211,7 @@ function resolveCardHtml(){
   const c = S.rd.conf, id = c.play[c.idx], card = CARD(id), as = playedAs(card, c.winner);
   const calc = actionCalc(S, card, as), key = `c${S.round}:${c.idx}:${id}`, anim = !revealed.has(key);
   revealed.add(key);
-  const pre = (card.prereq ? `<p class="cf-pre ${prereqMet(S, card)?'ok':''}">${prereqMet(S, card) ? t('prereqOk') : t('prereqNo') + ': ' + esc(card.prereq.text.replace(/^.*?:\s*/s,''))}</p>` : '')
+  const pre = (card.prereq ? `<p class="cf-pre ${prereqMet(S, card)?'ok':''}">${prereqMet(S, card) ? t('prereqOk') : t('prereqNo') + ': ' + esc([...new Set(card.prereq.anyOf.map(i => L(CARD(i).name)))].join(' / '))}</p>` : '')
             + cardChips(S, card);
   const nt = needText(calc.need);
   const lv = polLevel(S.tracks.POL), norm = lv === 2 && !c.normUsed && TRACKS.some(k => cardEffects(S, card).deltas[k]);
