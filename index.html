@@ -362,6 +362,7 @@ p{margin:0}
 .toast.bad{background:var(--red-text)}
 .modal{border:2px solid var(--ink);border-radius:12px;background:var(--paper);color:var(--ink);padding:1.4rem 1.6rem;max-width:min(40rem,92vw);box-shadow:0 6px 0 var(--ink)}
 .modal::backdrop{background:rgba(27,24,20,.45)}
+.modal:focus{outline:none}
 .modal .row{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem}
 
 /* narrow screens (not the main use, but nothing should break) */
@@ -1733,6 +1734,8 @@ function openPolOverview(){
   $('#mClose').onclick = () => m.close();
   m.oncancel = null;
   if (!m.open) m.showModal();
+  // showModal focuses P1, and focus previews a level: move it to the current level
+  m.querySelector(`.pscale button[data-lv="${pinned}"]`).focus();
 }
 function pileCardHtml(p){
   const c = CARD(p.id), f = pointsFaction(c);
@@ -2958,10 +2961,12 @@ function renderMain(){
     renderPhase($('#pv'), VIEW, false);
     $('#backBtn').onclick = () => { VIEW = null; render(); };
     const pn = $('#pvNext'); if (pn) pn.onclick = () => { VIEW = null; fw.fn(); };
+    renderDock();
     return;
   }
   renderPhase(main, S.phase, true);
   fitCards();
+  renderDock();   // the floating copy must follow every redraw, also the partial ones (e.g. choosing a Spin target)
 }
 /* Long card text (description + effects): first scale the body down (at most to 75 %), then let the card grow taller.
    scrollHeight is not affected by the flip animation's transforms. */
@@ -3041,6 +3046,8 @@ function renderPending(){
     });
   });
   if (!m.open) m.showModal();
+  // no choice may be pre-focused: a second Enter after typing a number must not pick a threshold bonus (or Undo)
+  m.tabIndex = -1; m.focus();
 }
 
 /* ------------------------------------------------------------------ chrome */
