@@ -683,6 +683,10 @@ html.proj{font-size:clamp(17px,1.3vw,34px)}
 .loyalty li.win{border-color:#2f7d4f;background:#eef7f0}
 .loyalty li.win .loy-res{color:#1f6038}
 .loyalty li.lose .loy-res{color:var(--muted)}
+/* projector: board tools above the board, never over it */
+@media (min-width:1000px){html.proj .board-wrap{flex-direction:column;align-items:stretch;justify-content:flex-start}html.proj .board-tools{position:static;flex-direction:row;justify-content:flex-end;margin-bottom:.35rem}}
+/* who gets the faction points of a successful card */
+.pts-to{margin-top:.6rem;padding:.35rem .7rem;border-left:6px solid var(--sc);background:#fff;font-weight:800;font-size:1.15rem}
 
 </style>
 </head>
@@ -1386,7 +1390,7 @@ Object.assign(UI.sr, {
 });
 /* Decisions 3-5 (2. 12. 2026): die at 125 : 125, personal outcome, faction points by Tactic. */
 Object.assign(UI.en, {
-  thrDie:'Decided by die', ptsTo:f => `points go to: ${f}`,
+  thrDie:'Decided by die', ptsTo:f => `points go to: ${f}`, ifAvail:'(if available)',
   loyTitle:'Personal outcome · reveal the Loyalty cards', loyWin:'wins personally', loyLose:'does not win',
   loySide:{resistance:'with the Resistance', regime:'with the Regime'},
   loy_loyal:'Loyal to the Resistance', loy_pact:'Conditional: Stability Pact', loy_fear:'Conditional: Fear of Escalation', loy_defect:'Permanent Defection',
@@ -1394,7 +1398,7 @@ Object.assign(UI.en, {
   loyWhy_defect:a => a ? 'activated: MR fell to 4 or lower' : 'never activated', loyWhy_loyal:() => '',
 });
 Object.assign(UI.sr, {
-  thrDie:'Odlučila kockica', ptsTo:f => `bodovi idu frakciji: ${f}`,
+  thrDie:'Odlučila kockica', ptsTo:f => `bodovi idu frakciji: ${f}`, ifAvail:'(ako je dostupna)',
   loyTitle:'Lični ishod · otkrijte karte lojalnosti', loyWin:'lično pobeđuje', loyLose:'ne pobeđuje',
   loySide:{resistance:'na strani Otpora', regime:'na strani Režima'},
   loy_loyal:'Lojalan Otporu', loy_pact:'Uslovna: Pakt stabilnosti', loy_fear:'Uslovna: Strah od eskalacije', loy_defect:'Trajno prebegavanje',
@@ -1557,11 +1561,13 @@ function placeTokens(){
 }
 
 /* ------------------------------------------------------------------ effects table (colours: side + sign) */
+/* Reaction #13 stays locked until the second Loyalty draw: say so wherever an Event mentions it. */
+const lockedNote = id => id === 13 && S.started && S.round <= S.scenario.rounds / 2 ? ' ' + t('ifAvail') : '';
 function eventRows(e, polFrom, polTo){
   const rows = [];
   for (const m of e.mods) rows.push({side:'res', label:targetName(m.target, m.code), v:m.value});
   for (const g of e.regime){
-    const nm = g.reaction==='ALL' ? t('allReactions') : '#'+g.reaction+' '+L(D.reactions.find(r=>r.id===g.reaction).name);
+    const nm = g.reaction==='ALL' ? t('allReactions') : '#'+g.reaction+' '+L(D.reactions.find(r=>r.id===g.reaction).name)+lockedNote(g.reaction);
     rows.push({side:'reg', label:nm, v:g.value});
   }
   rows.push({side:'neu', label:'POL', now:true, v:e.pol, extra: polFrom != null ? `${polFrom} → ${polTo}` : ''});
@@ -1699,7 +1705,7 @@ function levelDetail(l){
   for (const th of thresholdFor(l)){
     if (th.type === 'once'){
       const used = S.thresholdsUsed.includes(th.side+'-'+l);
-      items.push(`<li class="${used?'used':''}"><b>${th.side==='resistance' ? t('lvResRise') : t('lvRegFall')}:</b> ${esc(optsText(th))}${used ? ` (${t('used')})` : ''}</li>`);
+      items.push(`<li class="${used?'used':''}"><b>${th.side==='resistance' ? t('lvResRise') : t('lvRegFall')}${th.choose==='consensus' ? ' (' + t('consensus') + ')' : ''}:</b> ${esc(optsText(th))}${used ? ` (${t('used')})` : ''}</li>`);
     } else {
       const usedR = S.started && polLevel(S.tracks.POL) === l && ((th.side==='resistance' && S.rd.conf.shieldUsed) || (th.side==='regime' && S.rd.conf.normUsed));
       items.push(`<li><b>${esc(L(th.name))}</b> (${t('lvWhile')}): ${esc(L(th.text))}${usedR ? ` (${t('usedRound')})` : ''}</li>`);
@@ -1872,7 +1878,7 @@ function storyText(rd){
   s2 += '.';
   const out = [s1, s2];
   for (const g of e.regime){
-    const who = g.reaction === 'ALL' ? C.allR : C.oneR(g.reaction, L(D.reactions.find(r=>r.id===g.reaction).name));
+    const who = g.reaction === 'ALL' ? C.allR : C.oneR(g.reaction, L(D.reactions.find(r=>r.id===g.reaction).name)) + lockedNote(g.reaction);
     out.push(g.value > 0 ? C.regUp(who) : C.regDown(who));
   }
   if (lvA !== lv) out.push(lvA > lv ? C.upL(levelName(lvA)) : C.downL(levelName(lvA)));
@@ -2270,7 +2276,8 @@ function outroHtml(){
     <ul class="fx-lines">${lines.map((l,i) => `<li data-i="${i}" class="${i < o.shown ? 'show' : ''}">${l.k
       ? `<b class="${l.d>0?'pos':'neg'}">${l.k} ${sgn(l.d)}</b> <span>${esc(t('trk')[l.k])}${l.from===l.to ? ' ' + t('clamped') : ` <span class="muted">(${l.from} → ${l.to})</span>`}</span>`
       : `<span>${esc(l.txt)}</span>`}</li>`).join('')}</ul>
-    <p class="muted dest">${o.what === 'card' ? (o.kind==='success' ? t('toPile') + ' · ' + esc(t('ptsTo')(L(D.strategies[pointsFaction(CARD(o.id))].faction))) : t('toDisc')) : ''}</p></div></div>`;
+    ${o.what === 'card' && o.kind==='success' ? `<p class="pts-to" style="--sc:var(--${pointsFaction(CARD(o.id))})">${esc(cap(t('ptsTo')(L(D.strategies[pointsFaction(CARD(o.id))].faction))))}</p>` : ''}
+    <p class="muted dest">${o.what === 'card' ? (o.kind==='success' ? t('toPile') : t('toDisc')) : ''}</p></div></div>`;
 }
 async function playOutro(o){
   const my = ++seq; skipping = false;
@@ -2362,7 +2369,7 @@ function carryText(n){
 }
 function confDoneHtml(){
   const c = S.rd.conf;
-  const cards = c.results.map(x => `<li class="${x.ok?'ok':'bad'}">#${x.id} ${esc(L(CARD(x.id).name))} – ${x.ok ? t('success') : t('failed')}</li>`).join('');
+  const cards = c.results.map(x => `<li class="${x.ok?'ok':'bad'}">#${x.id} ${esc(L(CARD(x.id).name))} – ${x.ok ? t('success') + ' · <b>' + esc(t('ptsTo')(L(D.strategies[pointsFaction(CARD(x.id))].faction))) + '</b>' : t('failed')}</li>`).join('');
   const reacts = c.rresults.map(x => `<li class="${x.res==='ok'?'bad':'ok'}">#${x.id} ${esc(L(REACTION(x.id).name))} – ${x.res==='ok' ? t('success') : x.res==='shield' ? t('shieldDone') : t('failed')}</li>`).join('');
   const next = S.nextCarry.map(n => `<li>${esc(carryText(n))} <span class="muted">(#${n.src})</span></li>`).join('');
   return `<h3 style="margin-top:.6rem">${t('roundDone')}</h3>
