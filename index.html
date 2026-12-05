@@ -997,11 +997,21 @@ function loyaltySides(st){
    Regime vs Resistance by PG:PR; the Resistance share is split among factions by faction points
    (sum of V of successful cards, decision 1. 12. 2026) with D'Hondt. */
 const STRAT_ORDER = ['RLE','QR','SL','PC'];
-/* Points go to the faction whose Tactic the card is, whatever strategy it was played under (decision 5, 2. 12. 2026). */
-const pointsFaction = card => STRAT_ORDER.find(s => GT_DATA.strategies[s].trait === card.tactic);
+/* Points go to the faction of the card's Strategy (decision 5. 12. 2026, replaces "by Tactic" of 2. 12.).
+   A two-strategy card gives them to the strategy that won the round. In a same-tactic round (every card is played) a
+   two-strategy card without the winning strategy goes to whichever of its two has the higher sum; equal sums → the
+   players pick. Returns the candidates (strategy codes); one candidate = decided. */
+function pointsCandidates(card, winner, sums){
+  if (card.strategies.includes(winner)) return [winner];
+  const sum = s => (sums && sums[s]) || 0, mx = Math.max(...card.strategies.map(sum));
+  return card.strategies.filter(s => sum(s) === mx);
+}
+/* Strategy (= faction) that holds the points of a successful card. `p` is a pile entry; entries saved before the
+   rule change have no `pts`, and there the strategy the card was played as is the right one. */
+const pointsFaction = p => p.pts || p.as;
 function factionPoints(st){
   const pts = Object.fromEntries(STRAT_ORDER.map(s => [s,0]));
-  for (const p of st.pile) pts[pointsFaction(CARD(p.id))] += p.value;
+  for (const p of st.pile) pts[pointsFaction(p)] += p.value;
   return pts;
 }
 function assembly(st){
@@ -1305,7 +1315,7 @@ Object.assign(UI.en, {
   a_retreat:'retreat timer', a_check:'victory check', a_next:'next round', a_end:'end of game',
   endTitle:'End of the game', endRes:'The Resistance wins', endReg:'The Regime wins',
   assemblyTitle:'Assembly · 250 seats', majority:'Majority: 126 seats', points:'faction points', unassigned:'Resistance (no faction points)',
-  assemblyNote:'Seats are split between the Regime and the Resistance by PG : PR. The Resistance share is split among the factions by faction points (sum of the values of successful cards with that faction\'s Tactic) with the D\'Hondt method.',
+  assemblyNote:'Seats are split between the Regime and the Resistance by PG : PR. The Resistance share is split among the factions by faction points (sum of the values of successful cards of that faction\'s Strategy; a two-strategy card counts for the strategy that won its round) with the D\'Hondt method.',
   gameRecap:'Game recap', aiGame:'Write an AI recap of the game (Claude)', finalBoard:'Final board', roundsPlayed:'rounds played',
   rc_event:(id,n,d) => `Event #${id} ${n} moved POL by ${d}.`,
   rc_cards:(s,ok,no) => `The Resistance played ${s}.` + (ok ? ` Succeeded: ${ok}.` : '') + (no ? ` Failed: ${no}.` : ''),
@@ -1378,7 +1388,7 @@ Object.assign(UI.sr, {
   a_retreat:'tajmer', a_check:'provera pobede', a_next:'sledeća runda', a_end:'kraj igre',
   endTitle:'Kraj igre', endRes:'Pobeda Otpora', endReg:'Pobeda Režima',
   assemblyTitle:'Skupština · 250 mesta', majority:'Većina: 126 mesta', points:'bodova frakcije', unassigned:'Otpor (bez bodova frakcija)',
-  assemblyNote:'Mesta se prvo dele između Režima i Otpora po odnosu PG : PR. Deo Otpora se zatim deli među frakcijama po bodovima (zbir vrednosti uspelih karata sa taktikom te frakcije), D\'Hondtovom metodom.',
+  assemblyNote:'Mesta se prvo dele između Režima i Otpora po odnosu PG : PR. Deo Otpora se zatim deli među frakcijama po bodovima (zbir vrednosti uspelih karata strategije te frakcije; karta sa dve strategije računa se strategiji koja je pobedila u toj rundi), D\'Hondtovom metodom.',
   gameRecap:'Sažetak igre', aiGame:'Napiši AI sažetak igre (Claude)', finalBoard:'Tabla na kraju', roundsPlayed:'odigranih rundi',
   rc_event:(id,n,d) => `Događaj #${id} ${n} pomerio je POL za ${d}.`,
   rc_cards:(s,ok,no) => `Otpor je igrao strategiju ${s}.` + (ok ? ` Uspele: ${ok}.` : '') + (no ? ` Nisu uspele: ${no}.` : ''),
@@ -1388,9 +1398,10 @@ Object.assign(UI.sr, {
   rc_thr:x => `Pragovi: ${x}.`, rc_def:'Aktivirano je Trajno prebegavanje.',
   rc_round:n => `Runda ${n}`,
 });
-/* Decisions 3-5 (2. 12. 2026): die at 125 : 125, personal outcome, faction points by Tactic. */
+/* Decisions 3-5 (2. 12. 2026): die at 125 : 125, personal outcome, faction points (by Strategy since 5. 12. 2026). */
 Object.assign(UI.en, {
-  thrDie:'Decided by die', ptsTo:f => `points go to: ${f}`, ifAvail:'(if available)',
+  thrDie:'Decided by die', ptsTo:f => `points go to: ${f}`, a_pts:'faction points: pick',
+  ptsPickLead:'Both strategies of this card have the same total this round. Which faction gets its points? The players seek consensus; if there is none, they roll a die.', ifAvail:'(if available)',
   loyTitle:'Personal outcome · reveal the Loyalty cards', loyWin:'wins personally', loyLose:'does not win',
   loySide:{resistance:'with the Resistance', regime:'with the Regime'},
   loy_loyal:'Loyal to the Resistance', loy_pact:'Conditional: Stability Pact', loy_fear:'Conditional: Fear of Escalation', loy_defect:'Permanent Defection',
@@ -1398,7 +1409,8 @@ Object.assign(UI.en, {
   loyWhy_defect:a => a ? 'activated: MR fell to 4 or lower' : 'never activated', loyWhy_loyal:() => '',
 });
 Object.assign(UI.sr, {
-  thrDie:'Odlučila kockica', ptsTo:f => `bodovi idu frakciji: ${f}`, ifAvail:'(ako je dostupna)',
+  thrDie:'Odlučila kockica', ptsTo:f => `bodovi idu frakciji: ${f}`, a_pts:'izbor frakcije za bodove',
+  ptsPickLead:'Obe strategije ove karte imaju isti zbir u ovoj rundi. Kojoj frakciji idu bodovi? Igrači traže konsenzus, a ako ga nema, bacaju kockicu.', ifAvail:'(ako je dostupna)',
   loyTitle:'Lični ishod · otkrijte karte lojalnosti', loyWin:'lično pobeđuje', loyLose:'ne pobeđuje',
   loySide:{resistance:'na strani Otpora', regime:'na strani Režima'},
   loy_loyal:'Lojalan Otporu', loy_pact:'Uslovna: Pakt stabilnosti', loy_fear:'Uslovna: Strah od eskalacije', loy_defect:'Trajno prebegavanje',
@@ -1744,7 +1756,7 @@ function openPolOverview(){
   m.querySelector(`.pscale button[data-lv="${pinned}"]`).focus();
 }
 function pileCardHtml(p){
-  const c = CARD(p.id), f = pointsFaction(c);
+  const c = CARD(p.id), f = pointsFaction(p);
   return `<div class="pc" style="--sc:var(--${f})"><b>${esc(L(c.name))}</b><span>#${c.id} · ${esc(L(D.strategies[f].faction))} · ${t('lblV')} ${c.value}</span></div>`;
 }
 function renderPiles(){
@@ -2220,6 +2232,7 @@ function resolveCardHtml(){
   const pre = (card.prereq ? `<p class="cf-pre ${prereqMet(S, card)?'ok':''}">${prereqMet(S, card) ? t('prereqOk') : t('prereqNo') + ': ' + esc([...new Set(card.prereq.anyOf.map(i => L(CARD(i).name)))].join(' / '))}</p>` : '')
             + cardChips(S, card);
   const nt = needText(calc.need);
+  const cand = cardPoints(c, id), pick = cand.length > 1;   // two-strategy card, equal sums in a same-tactic round
   const lv = polLevel(S.tracks.POL), norm = lv === 2 && !c.normUsed && TRACKS.some(k => cardEffects(S, card).deltas[k]);
   return `<div class="resolve">
     <div class="card3d"><div class="inner${anim?' spin':''}"><div class="face back"><span>RESISTANCE<br>PROTOCOL</span></div>${cardFront(id, as, pre)}</div></div>
@@ -2228,18 +2241,24 @@ function resolveCardHtml(){
       ${nt ? `<p class="req-note">${nt}</p>` : ''}
       <p class="roll-line">${esc(rollLine(calc.need))}</p>
       <p class="formula">${esc(formulaText(calc, t('lblV')))}</p>
-      ${normAsk ? `<div class="norm"><p>${t('normAsk')}</p><div class="actions left"><button type="button" class="btn big" id="normNo">${t('normApply')}</button><button type="button" class="btn big ghost" id="normYes">${t('normUse')}</button></div></div>`
+      ${pick ? `<div class="thr-choice"><p>${t('ptsPickLead')}</p><div class="actions left">${cand.map(s => `<button type="button" class="btn big strat-btn s-${s}" style="--sc:var(--${s})" data-pts="${s}">${esc(L(D.strategies[s].faction))}</button>`).join('')}</div></div>`
+        : normAsk ? `<div class="norm"><p>${t('normAsk')}</p><div class="actions left"><button type="button" class="btn big" id="normNo">${t('normApply')}</button><button type="button" class="btn big ghost" id="normYes">${t('normUse')}</button></div></div>`
         : `<div class="result-btns"><button type="button" class="btn huge ok" id="okBtn" data-norm="${norm?1:0}">${t('success')}</button><button type="button" class="btn huge fail" id="failBtn">${t('failed')}</button></div>`}
     </div></div>`;
 }
 let normAsk = false;
+/* Candidates for the points of card `id` in the confrontation `c` (one = decided; the players' pick is stored in c.ptsPick). */
+function cardPoints(c, id){
+  const pick = c.ptsPick && c.ptsPick[id];
+  return pick ? [pick] : pointsCandidates(CARD(id), c.winner, winningStrategy(c.cards.length ? c.cards : [id]).sums);
+}
 function resolveCard(success, useNorm){
   const c = S.rd.conf, id = c.play[c.idx], card = CARD(id), as = playedAs(card, c.winner);
-  const before = {...S.tracks};
+  const before = {...S.tracks}, pts = cardPoints(c, id)[0];
   let fx = null;
   animTracks = {...before};
   const chips = cardChips(S, card);
-  outro = {kind: success ? 'success' : 'fail', what:'card', id, as, chips, lines:[], shown:0};   // hold the screen on this card
+  outro = {kind: success ? 'success' : 'fail', what:'card', id, as, pts, chips, lines:[], shown:0};   // hold the screen on this card
   commit((success ? t('a_ok') : t('a_fail')) + ' #' + id, st => {
     const cc = st.rd.conf;
     if (success){
@@ -2247,8 +2266,8 @@ function resolveCard(success, useNorm){
       if (useNorm){ cc.normUsed = true; st.log.push({round:st.round, phase:3, source:{kind:'card', id, normalised:true}, deltas:{}, changed:{}}); }
       else applyDeltas(st, fx.deltas, {kind:'card', id});
       if (fx.special.some(s => s.type === 'freeRetreat')) st.rd.freeRetreat = true;
-      st.pile.push({id, as, value:card.value, round:st.round});
-      cc.results.push({id, ok:true});
+      st.pile.push({id, as, pts, value:card.value, round:st.round});
+      cc.results.push({id, ok:true, pts});
     } else {
       st.discard.push({id, round:st.round, why:'failed'});
       cc.results.push({id, ok:false});
@@ -2263,7 +2282,7 @@ function resolveCard(success, useNorm){
     else for (const k of TRACKS){ if (!fx.deltas[k]) continue; lines.push({k, from:before[k], to:S.tracks[k], d:fx.deltas[k]}); }
     for (const s of fx.special){ if (s.type === 'drawCards') lines.push({txt:t('drawN')(s.n)}); if (s.type === 'freeRetreat') lines.push({txt:t('freeRet')}); }
   }
-  playOutro({kind: success ? 'success' : 'fail', what:'card', id, as, chips, lines});
+  playOutro({kind: success ? 'success' : 'fail', what:'card', id, as, pts, chips, lines});
 }
 
 /* outro: read effects one by one, move tokens, then the card goes to its pile */
@@ -2276,7 +2295,7 @@ function outroHtml(){
     <ul class="fx-lines">${lines.map((l,i) => `<li data-i="${i}" class="${i < o.shown ? 'show' : ''}">${l.k
       ? `<b class="${l.d>0?'pos':'neg'}">${l.k} ${sgn(l.d)}</b> <span>${esc(t('trk')[l.k])}${l.from===l.to ? ' ' + t('clamped') : ` <span class="muted">(${l.from} → ${l.to})</span>`}</span>`
       : `<span>${esc(l.txt)}</span>`}</li>`).join('')}</ul>
-    ${o.what === 'card' && o.kind==='success' ? `<p class="pts-to" style="--sc:var(--${pointsFaction(CARD(o.id))})">${esc(cap(t('ptsTo')(L(D.strategies[pointsFaction(CARD(o.id))].faction))))}</p>` : ''}
+    ${o.what === 'card' && o.kind==='success' ? `<p class="pts-to" style="--sc:var(--${o.pts})">${esc(cap(t('ptsTo')(L(D.strategies[o.pts].faction))))}</p>` : ''}
     <p class="muted dest">${o.what === 'card' ? (o.kind==='success' ? t('toPile') : t('toDisc')) : ''}</p></div></div>`;
 }
 async function playOutro(o){
@@ -2369,7 +2388,7 @@ function carryText(n){
 }
 function confDoneHtml(){
   const c = S.rd.conf;
-  const cards = c.results.map(x => `<li class="${x.ok?'ok':'bad'}">#${x.id} ${esc(L(CARD(x.id).name))} – ${x.ok ? t('success') + ' · <b>' + esc(t('ptsTo')(L(D.strategies[pointsFaction(CARD(x.id))].faction))) + '</b>' : t('failed')}</li>`).join('');
+  const cards = c.results.map(x => `<li class="${x.ok?'ok':'bad'}">#${x.id} ${esc(L(CARD(x.id).name))} – ${x.ok ? t('success') + ' · <b>' + esc(t('ptsTo')(L(D.strategies[x.pts || pointsFaction(S.pile.find(p => p.id === x.id))].faction))) + '</b>' : t('failed')}</li>`).join('');
   const reacts = c.rresults.map(x => `<li class="${x.res==='ok'?'bad':'ok'}">#${x.id} ${esc(L(REACTION(x.id).name))} – ${x.res==='ok' ? t('success') : x.res==='shield' ? t('shieldDone') : t('failed')}</li>`).join('');
   const next = S.nextCarry.map(n => `<li>${esc(carryText(n))} <span class="muted">(#${n.src})</span></li>`).join('');
   return `<h3 style="margin-top:.6rem">${t('roundDone')}</h3>
@@ -2407,6 +2426,7 @@ function bindConfrontation(){
     };
   }
   $$('#main [data-win]').forEach(b => b.onclick = () => commit(t('a_winner'), st => finalize3A(st, b.dataset.win)));
+  $$('#main [data-pts]').forEach(b => b.onclick = () => commit(t('a_pts'), st => { const cc = st.rd.conf; cc.ptsPick = {...cc.ptsPick, [cc.play[cc.idx]]: b.dataset.pts}; }));
   const ok = $('#okBtn');
   if (ok){
     ok.onclick = () => { if (ok.dataset.norm === '1'){ normAsk = true; renderMain(); } else resolveCard(true, false); };
@@ -2834,7 +2854,7 @@ function hemicycle(asm, mark){
   const seats = [];
   radii.forEach((r, i) => { const n = per[i]; for (let k = 0; k < n; k++){ const th = Math.PI * (1 - (n === 1 ? .5 : k / (n - 1))); seats.push({x: cx + r * Math.cos(th), y: cy - r * Math.sin(th), th, r}); } });
   seats.sort((a,b) => b.th - a.th || a.r - b.r);
-  const parties = [...STRAT_ORDER.map(s => ({key:s, n: asm.split[s], color: SEAT_COLORS[s], name: L(D.strategies[s].faction) + ' · ' + tacName(D.strategies[s].trait)})),
+  const parties = [...STRAT_ORDER.map(s => ({key:s, n: asm.split[s], color: SEAT_COLORS[s], name: L(D.strategies[s].faction) + ' · ' + stratName(s)})),
                    {key:'un', n: asm.unassigned, color:'#fff', stroke:'#1B1814', name: t('unassigned')},
                    {key:'regime', n: asm.regime, color: SEAT_COLORS.regime, name: t('seatsReg')}].filter(p => p.n > 0);
   let i = 0, g = '';
@@ -2901,8 +2921,8 @@ function pointsLabel(n){
   const regimeP = hc.parties.find(p => p.key === 'regime'), unP = hc.parties.find(p => p.key === 'un');
   const facRows = STRAT_ORDER.map(s => {
     const n = asm.split[s], pts = asm.points[s];
-    return `<li class="fac${n ? '' : ' zero'}" title="${esc(tacName(D.strategies[s].trait) + ' · ' + pointsLabel(pts))}"><i class="sw" style="background:${SEAT_COLORS[s]}"></i>
-      <span class="lg-name">${esc(L(D.strategies[s].faction))}<small>${esc(tacName(D.strategies[s].trait))} · ${pointsLabel(pts)}</small></span><b class="lg-seats">${n}</b></li>`;
+    return `<li class="fac${n ? '' : ' zero'}" title="${esc(stratName(s) + ' · ' + pointsLabel(pts))}"><i class="sw" style="background:${SEAT_COLORS[s]}"></i>
+      <span class="lg-name">${esc(L(D.strategies[s].faction))}<small>${esc(stratName(s))} · ${pointsLabel(pts)}</small></span><b class="lg-seats">${n}</b></li>`;
   }).join('');
   const legend = `<li class="grp"><span class="lg-name"><b>${t('resBloc')}</b></span><b class="grp-n">${asm.resistance}</b></li>`
     + (unP ? `<li class="fac">${swatch(unP)}<span class="lg-name">${esc(unP.name)}</span><b class="lg-seats">${unP.n}</b></li>` : facRows)
