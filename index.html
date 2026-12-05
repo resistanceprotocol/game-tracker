@@ -531,14 +531,13 @@ details.fold-d summary{font:600 .78rem/1.3 var(--display);letter-spacing:.1em;te
 details.how{text-align:center}
 details.how p{text-align:left}
 
-/* endgame: feedback QR – black on white, big enough for the back of the room */
-.feedback{margin:1.6rem auto 0;max-width:54rem;display:flex;flex-wrap:wrap;gap:1.2rem 2rem;align-items:center;justify-content:center;padding:1.2rem;border:2px solid var(--ink);border-radius:12px;background:#fff}
-.fb-qr{display:block;width:min(22rem,100%);height:auto;image-rendering:pixelated}
-.fb-text{flex:1 1 16rem;max-width:24rem;display:grid;gap:.7rem;text-align:left}
-.fb-text h3{font-size:1.5rem;line-height:1.15}
-.fb-text p{font-size:1.25rem;line-height:1.35}
-.fb-text .fb-other{font-size:1.05rem;color:var(--ink2,#3a342c)}
-.fb-text .fb-link{font:800 1.25rem/1.2 var(--display);overflow-wrap:anywhere}
+/* endgame: discreet feedback button; its pop-up shows the QR black on white, big enough for the back of the room */
+.fb-row{display:flex;justify-content:center;margin-top:1rem}
+.fb-row .btn{font-size:.9rem;text-align:center}
+.fb-pop{display:grid;justify-items:center;gap:.9rem;text-align:center}
+.fb-pop h2{max-width:26rem;line-height:1.2;text-wrap:balance}
+.fb-qr{display:block;width:min(26rem,100%,56vh);min-width:min(250px,100%);height:auto;aspect-ratio:1;border:2px solid var(--ink);border-radius:8px;background:#fff;image-rendering:pixelated}
+.fb-pop .fb-link{margin:0;font:800 1.2rem/1.2 var(--display);overflow-wrap:anywhere}
 .fb-link a{color:var(--ink)}
 
 /* phones: the phase content comes first, side panels after it */
@@ -1069,8 +1068,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 const D = GT_DATA;
 
 /* ------------------------------------------------------------------ texts */
-const FEEDBACK_URL = 'https://forms.gle/swyyYYpbY1pqNHMR7';
-const FEEDBACK_QR = 'data:image/png;base64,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';   // game-tracker/forma/qr-feedback.png, inlined by build.py
+const FEEDBACK_URL = 'https://forms.gle/swyyYYpbY1pqNHMR7';   // from game-tracker/data/linkovi.json (change the link there, then build)
+const FEEDBACK_QR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAApAAAAKQAQAAAAAAznf9AAACY0lEQVR42u3d22rrMBAFUNP//+ceSjHRXGT6YDigWYa2RI3Xi2AzisbK9f36dSGRSCQSiUQikUgkEolEIpFI5KvkFa7fkfv3OvoZ6e75ub6u1y8kEon8/+SSl0uIXneCfvJx/VmTs95vepBI5Pl5eY/kmvIey9mY75GXSCRyYl7GFXlcsde1urxEIpGT68ucmfGeWIfKSyQSOSsvc3auyRl3efZrdHmJRCLPz8s4+refTjI9SCTy7Lxsm42Wd6wr8ef7TA8SiTw9L2v30NNKPa/a5SUSiZy2Hu/TMteTcUco5q7pQSKRp+dl7VDP++D754DkJRKJnFZf1icgu6cf+3W4vEQikXPqy9hR2X2muVaZtdNIXiKRyCn1Zf67Vpy77vX66abpQSKRE/Iyr8Pzjk9+NjKfXSQvkUjk+XnZ9RXlarN2YXaC6UEikTPqy/5sy9071ZdIJHJmXub+oNpL1HW05xrT9CCRyPPX47tzL3dnvMVKU14ikcgpeVlfx9ox7wDlk4PlJRKJnJOX+871vn/oMyYvkUjknLyMuZf3fXZdROpLJBI5sb6sPZjdycHdK3mJRCLn5eVu56d7AijXm/ISiUTOW4/3NeT+u8flJRKJnFZfdmvzXW7W897kJRKJnFNf5tG1kqyvdiesmx4kEnl6XvafYz6dEtyfv256kEjk+XnZ1445OWs9Ki+RSOTkvOy+E3J9lU8tkpdIJHJuXtbvPav/jUkpL5FI5JS87J4UjzXlek+XlfISiUROyMs8+rQDlCtN/URIJHJOXr53IZFIJBKJRCKRSCQSiUQikUjkK9c/LP8hVuKh55IAAAAASUVORK5CYII=';     // QR of that link, made by build.py
 const UI = {
   en:{
     undo:'Undo', newGame:'New game', round:'Round', of:'of', phase:'Phase',
@@ -1294,7 +1293,7 @@ Object.assign(UI.en, {
   openSec:'Open', closeSec:'Close', showRules:'Show rules', hideRules:'Hide rules', enableAI:'Enable AI summaries',
   showList:'show', readMore:'Read more', customTeaser:'Your own starting board.', pickThis:'Choose this scenario',
   seatsUnit:'seats', howSeats:'How seats are counted',
-  fbTitle:'Feedback after the game', fbText:'Scan the code and fill in a short anonymous survey in Serbian (about 5 minutes).',
+  fbButton:'Help us improve the game', fbTitle:'Thanks for playing! Share your feedback – 5 min',
   majorityNote:'The Resistance counts as one bloc (all its factions together). The side with at least 126 seats wins. At 125 : 125 the Regime and the Resistance roll a die: the higher number wins (equal: roll again).',
   thrMajority:'Majority', thrEarlyMR:'Regime early win: Resistance motivation',
   end_res:(s) => `The Resistance holds a majority with ${s} of 250 seats.`,
@@ -1368,7 +1367,7 @@ Object.assign(UI.sr, {
   openSec:'Otvori', closeSec:'Zatvori', showRules:'Prikaži pravila', hideRules:'Sakrij pravila', enableAI:'Uključi AI sažetke',
   showList:'prikaži', readMore:'Pročitaj više', customTeaser:'Tvoje početno stanje table.', pickThis:'Izaberi ovaj scenario',
   seatsUnit:'mandata', howSeats:'Kako se računaju mandati',
-  fbTitle:'Utisci posle partije', fbText:'Skenirajte kod i popunite kratku anonimnu anketu (oko 5 minuta).',
+  fbButton:'Pomozite nam da poboljšamo igru', fbTitle:'Hvala što ste igrali! Podelite utiske – 5 min',
   majorityNote:'Otpor se računa kao blok (sve frakcije zajedno). Pobeđuje strana sa najmanje 126 mandata. Kod 125 : 125 Režim i Otpor bacaju kockicu: veći broj pobeđuje (isti broj: ponovo).',
   thrMajority:'Većina', thrEarlyMR:'Rana pobeda Režima: motivacija Otpora',
   end_res:(s) => `Otpor ima većinu: ${s} od 250 mandata.`,
@@ -2954,8 +2953,8 @@ function pointsLabel(n){
       <details class="how"><summary>${t('howSeats')}</summary>
         <p>${t('assemblyNote')}</p><p>${t('majorityNote')}</p></details>
     </section>
+    <div class="fb-row"><button type="button" class="btn ghost" id="fbBtn" aria-haspopup="dialog">${t('fbButton')}</button></div>
     ${o === 'tie' ? '' : loyaltyHtml(o)}
-    ${feedbackHtml()}
     <details class="fold-d"><summary>${t('gameRecap')} <span class="muted">· ${S.history.length} ${t('roundsPlayed')}</span></summary>
       <ol class="game-recap">${S.history.map(x => `<li><b>${t('rc_round')(x.round)}.</b> ${roundAI(x) ? `<span class="ai-badge">AI</span> ${esc(roundAI(x))}` : esc(roundStory(x))}</li>`).join('')}</ol>
       ${o === 'tie' ? '' : aiBlock('aiG', aiG, 'aiRecapLabel', 'aiGame')}
@@ -2964,20 +2963,20 @@ function pointsLabel(n){
   box.innerHTML = h;
   if (!live) return;
   $('#newGame2').onclick = () => $('#newBtn').click();
+  $('#fbBtn').onclick = openFeedback;
   bindDie();
   $$('#main [data-tiepick]').forEach(b => b.onclick = () => commit(t('a_tie'), st => { st.ended.tiePicks = [...(st.ended.tiePicks || []), b.dataset.tiepick]; }));
   const ab = $('#aiGBtn'); if (ab) ab.onclick = () => askClaude(ab, $('#aiGOut'), gamePrompt(asm), 'aiRecapLabel', (st, txt) => { st.gameAI = Object.assign({}, st.gameAI, {[LANG]: txt}); });
 }
-/* feedback form: QR large enough to scan from the projector, text in both languages (current language first) */
-function feedbackHtml(){
-  const other = LANG === 'sr' ? 'en' : 'sr';
-  return `<section class="feedback" aria-labelledby="fbH">
-      <img class="fb-qr" src="${FEEDBACK_QR}" alt="QR: ${FEEDBACK_URL}" width="1640" height="1640">
-      <div class="fb-text">
-        <h3 id="fbH">${t('fbTitle')}</h3><p>${t('fbText')}</p>
-        <p class="fb-other" lang="${other}"><b>${UI[other].fbTitle}.</b> ${UI[other].fbText}</p>
-        <p class="fb-link"><a href="${FEEDBACK_URL}" target="_blank" rel="noopener">${FEEDBACK_URL.replace('https://', '')}</a></p>
-      </div></section>`;
+/* feedback form pop-up (end screen only): QR large enough to scan from the projector */
+function openFeedback(){
+  const m = $('#modal'); m.dataset.kind = 'ui';
+  m.innerHTML = `<div class="fb-pop"><h2>${t('fbTitle')}</h2>
+      <img class="fb-qr" src="${FEEDBACK_QR}" alt="QR: ${FEEDBACK_URL}">
+      <p class="fb-link"><a href="${FEEDBACK_URL}" target="_blank" rel="noopener">${FEEDBACK_URL.replace('https://', '')}</a></p></div>
+    <div class="row"><button type="button" class="btn red" id="mClose">${t('close')}</button></div>`;
+  $('#mClose').onclick = () => m.close(); m.oncancel = null;
+  if (!m.open) m.showModal();
 }
 function gamePrompt(asm){
   const lang = LANG==='sr' ? 'Serbian (Latin script, ekavian)' : 'English';
