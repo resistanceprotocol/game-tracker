@@ -2164,7 +2164,8 @@ async function writeAI(btn){
 /* Two countdowns, both shorter each round: the whole negotiation 120 s (-10 per round),
    one team's turn 30 s (-5 per round); in rounds 7 and 8 there is no team turn at all.
    Saved with the round, so a refresh keeps them running. */
-const NEG_TIME = { total: r => Math.max(10, 120 - 10 * (r - 1)), team: r => Math.max(0, 30 - 5 * (r - 1)) };
+// round 1 is longer (180 s and 60 s) so players can settle in; from round 2 the usual countdown applies
+const NEG_TIME = { total: r => r === 1 ? 180 : Math.max(10, 120 - 10 * (r - 1)), team: r => r === 1 ? 60 : Math.max(0, 30 - 5 * (r - 1)) };
 const negLeft = x => Math.max(0, x.total - Math.floor((Date.now() - x.start) / 1000));
 function negTimerHtml(k){
   if (!NEG_TIME[k](S.round)) return `<div class="timer" id="neg-${k}"><p class="eyebrow">${t('negTeam')}</p><p class="tmsg">${t('negNoTeam')}</p></div>`;
