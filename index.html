@@ -1099,7 +1099,7 @@ const UI = {
   en:{
     undo:'Undo', newGame:'New game', round:'Round', of:'of', phase:'Phase',
     ph1:'Context', ph1s:'Reveal the Event', ph2:'Negotiation', ph2s:'Talk, bargain, commit',
-    ph3:'Confrontation', ph3s:'Resolve and react', ph4:'Regroup', ph4s:'Retreat, refresh, check',
+    ph3:'Confrontation', ph3s:'Resolve and react', ph4:'Regroup', ph4s:'Retreat, check',
     pileTitle:'Successful cards', pileEmpty:'No successful cards yet.', discard:'Discarded', pileAll:'All successful cards', discardAll:'Discarded cards',
     eventTitle:'Event', noEvent:'No event yet. A player rolls the D20 in Context.',
     eventRoundOnly:'Modifiers apply this round only.',
@@ -1196,7 +1196,7 @@ const UI = {
   sr:{
     undo:'Poništi', newGame:'Nova igra', round:'Runda', of:'od', phase:'Faza',
     ph1:'Kontekst', ph1s:'Otkrij događaj', ph2:'Pregovaranje', ph2s:'Razgovor, dogovor, spuštanje karata',
-    ph3:'Sukob', ph3s:'Izvođenje akcija i Reakcije', ph4:'Pregrupisavanje', ph4s:'Tajni sastanak, zamena karte, provera',
+    ph3:'Sukob', ph3s:'Izvođenje akcija i Reakcije', ph4:'Pregrupisavanje', ph4s:'Tajni sastanak, provera',
     pileTitle:'Uspele karte', pileEmpty:'Još nema uspelih karata.', discard:'Odbačene', pileAll:'Sve uspele karte', discardAll:'Odbačene karte',
     eventTitle:'Događaj', noEvent:'Još nema događaja. Jedan igrač baca D20 u Kontekstu.',
     eventRoundOnly:'Modifikatori važe samo u ovoj rundi.',
@@ -1295,7 +1295,6 @@ Object.assign(UI.en, {
   freeNow:'A free Retreat is available this round.', freeNot:'A free Retreat needs an Event or card that grants it. Not this round.',
   tIdle:'Press a button. The Regime leaves hearing range while it runs.', tPaid:'Paid retreat. Only the players who paid may speak.',
   tFree:'Free retreat. All Resistance players may speak.', tDone:'Time. The Regime returns to hearing range.',
-  refreshTitle:'Refresh', refreshRule:'Every Resistance player may discard as many Action Cards as they like and draw a replacement for each from the deck of Actions that did not go through. If that deck is empty, draw from the main Action deck; if that one is empty too, there is no replacement.',
   aiFailRecap:'The AI summary is not available right now. The text above is enough.',
   ctxTitle:'What pays off this round', modStrat:'Strategies', modTac:'Tactics', mEvent:'event', mSpin:'Spin', mReact:n => `reaction #${n}`,
   ctxSign:'Modifier on the D10: + is easier for the Resistance, − is harder.', ctxBest:'Best', ctxWorst:'Worst',
@@ -1369,7 +1368,6 @@ Object.assign(UI.sr, {
   freeNow:'Ove runde je dostupan besplatni Tajni sastanak.', freeNot:'Besplatni Tajni sastanak daje događaj ili karta. Ove runde ga nema.',
   tIdle:'Pritisni dugme. Dok traje, Režim ne čuje šta pričate.', tPaid:'Plaćeni tajni sastanak. Pričaju samo igrači koji su platili.',
   tFree:'Besplatni tajni sastanak. Pričaju svi igrači Otpora.', tDone:'Vreme je isteklo. Režim se vraća i opet sve čuje.',
-  refreshTitle:'Zamena karte', refreshRule:'Svaki igrač Otpora može da baci koliko god karata želi i za svaku izvuče zamenu iz špila akcija koje nisu prošle. Ako je taj špil prazan, vuče se iz glavnog špila akcija; ako je i on prazan, nema zamene.',
   aiFailRecap:'AI sažetak trenutno nije dostupan. Tekst iznad je dovoljan.',
   ctxTitle:'Šta se ove runde isplati', modStrat:'Strategije', modTac:'Taktike', mEvent:'događaj', mSpin:'Spin', mReact:n => `reakcija #${n}`,
   ctxSign:'Modifikator na D10: plus je lakše za Otpor, minus je teže.', ctxBest:'Najpovoljnije', ctxWorst:'Najnepovoljnije',
@@ -2812,7 +2810,6 @@ function renderRegroup(box, live){
       <button type="button" class="btn ghost" data-fold="rules" aria-expanded="${openSec.has('rules')}">${openSec.has('rules') ? t('hideRules') : t('showRules')}</button></div>
       ${timerHtml()}
       ${openSec.has('rules') ? `<ul class="rules"><li>${t('paidRule')}</li><li>${t('freeRule')}</li><li>${freeAvailable() ? t('freeNow') : t('freeNot')}</li></ul>` : ''}</section>
-    ${sec('refresh', t('refreshTitle'), `<p>${t('refreshRule')}</p>`)}
     ${sec('recap', t('recapTitle'), `${summaryHtml(aiR, roundStory(entry), S.round + ':' + LANG)}
         ${SAMPLE && !AI_ON ? `<div class="actions left"><button type="button" class="btn ghost" id="aiEnable">${t('enableAI')}</button></div>` : ''}
         <p class="eyebrow" style="margin-top:.8rem">${t('boardNow')}</p>${trackTable(entry.start, entry.end)}`)}`;
