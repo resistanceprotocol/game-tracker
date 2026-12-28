@@ -1713,11 +1713,7 @@ function renderCtx(){
   const T4 = GT_DATA.tacticOrder.map(c => chip('t:' + c, tacName(c), '', tacIcon(c), M.tactics[c]));
   const tacOn = T4.some(x => x.total !== 0);
   const all = tacOn ? [...S4, ...T4] : S4, open = all.filter(x => openMods.has(x.key));
-  const top = Math.max(...all.map(x => x.total)), low = Math.min(...all.map(x => x.total));
-  const names = v => all.filter(x => x.total === v).map(x => `${x.name} ${plain(v)}`).join(', ');
-  const verdict = (top > 0 ? `<span class="v-pos"><b>${t('ctxBest')}:</b> ${esc(names(top))}</span>` : '') + (low < 0 ? `<span class="v-neg"><b>${t('ctxWorst')}:</b> ${esc(names(low))}</span>` : '');
   box.innerHTML = `<h3>${t('ctxTitle')}</h3><p class="ctx-story">${esc(ctxStory(e, lv))}</p>
-    ${verdict ? `<p class="ctx-verdict">${verdict}</p>` : ''}
     <div class="mods">${S4.map(x => x.html).join('')}</div>
     ${tacOn ? `<div class="mods mods-tac">${T4.map(x => x.html).join('')}</div>` : ''}
     ${open.length ? `<ul class="mod-detail">${open.map(x => `<li>${esc(x.detail)}</li>`).join('')}</ul>` : ''}`;
