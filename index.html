@@ -580,6 +580,8 @@ details.how p{text-align:left}
 .mod.neg{background:#f6dadb;border-color:#9d1c24}.mod.neg b{color:#9d1c24}
 .mod.zero{background:transparent}.mod.zero b{color:var(--muted);font-weight:600}
 .mod:not([style]){border-left-width:1px}.mod:not([style]).pos{border-left-color:#0b6b4d}.mod:not([style]).neg{border-left-color:#9d1c24}
+/* Power Control is the yellow strategy: its tile stays yellow whatever the value (green / red would hide the colour) */
+.mod[data-mod="s:PC"]{background:#fbe8ae;border-color:var(--PC)}.mod[data-mod="s:PC"] b{color:var(--ink)}
 .mod[aria-expanded="true"]{box-shadow:0 0 0 2px var(--ink)}
 .mod-detail{margin:.5rem 0 0;padding:.5rem .6rem;list-style:none;background:#fff;border:1px solid var(--line2,rgba(27,24,20,.28));border-radius:7px;font-size:.84rem;line-height:1.4}
 .mod-detail li+li{margin-top:.25rem}
@@ -710,6 +712,11 @@ html.proj{font-size:clamp(17px,1.3vw,34px)}
 @media (min-width:1000px){html.proj .board-wrap{flex-direction:column;align-items:stretch;justify-content:flex-start}html.proj .board-tools{position:static;flex-direction:row;justify-content:flex-end;margin-bottom:.35rem}}
 /* who gets the faction points of a successful card */
 .pts-to{margin-top:.6rem;padding:.35rem .7rem;border-left:6px solid var(--sc);background:#fff;font-weight:800;font-size:1.15rem}
+
+.back-row{display:flex;justify-content:flex-start;margin-bottom:.5rem}
+.back-row button:disabled{opacity:.4;cursor:default}
+.pile-item{display:grid;gap:.35rem;align-content:start}
+.rm-hint{margin:.4rem 0 0;font-size:.78rem;color:var(--muted);text-align:right}
 
 </style>
 </head>
@@ -1067,7 +1074,7 @@ function applyDeltas(st, deltas, source){
     }
     st.pending.push({type:'level', from:l0, to:l1, pol:[before.POL, st.tracks.POL], source, thresholds:fired});
   }
-  if (st.tracks.MR <= R.permanentDefection.MRatMost && before.MR > R.permanentDefection.MRatMost && !st.defectionAnnounced){
+  if (st.tracks.MR <= R.permanentDefection.MRatMost && before.MR > R.permanentDefection.MRatMost && !st.defectionAnnounced && !(st.scenario && st.scenario.id === 1)){
     st.defectionAnnounced = true;
     st.pending.push({type:'defection', MR: st.tracks.MR});
   }
@@ -1136,7 +1143,7 @@ const UI = {
     spinActive:'Spin this round', spinEach:'on every card', spinNoneActive:'The Regime plays no Spin this round.',
     toConf:'Next: Confrontation →', resolveFirst:'Close the pop-up first.',
     /* confrontation */
-    s3A:'3A · Action cards', s3B:'3B · Resolve', s3C:'3C · Reactions',
+    s3A:'3A · Action cards', s3B:'3B · Resolve', rmCard:'Remove card', a_rmCard:'card removed', back:'← Back', s3C:'3C · Reactions',
     cardsLead:'Enter the cards of the strategy that won. The winner is the strategy with the highest total value of the cards played (tie: agree, then roll a die).',
     cardsNote:'Cards of the other strategies are not entered: the players physically remove them from the table. A card with two strategies counts towards both. If all cards played have the same tactic, all of them are played, so enter them all.',
     cardId:'Card ID', addCard:'+ Add card',
@@ -1162,7 +1169,7 @@ const UI = {
     badReact:n => `There is no reaction ${n}. Enter 1–15.`,
     rLevel:(id,l) => `Reaction #${id} is available from P${l}.`,
     rCond9:'Reaction #9 is available only if #2 or #3 succeeded earlier in the game.',
-    rCond13:'Reaction #13 is available only after the second Loyalty draw.',
+    rCond13:'Reaction #13 is available only after the second Loyalty draw.', rCond13Half:'Reaction #13 is available only in the second half of the game.',
     rMax:n => `At this level the Regime has at most ${n} Reaction${n===1?'':'s'}.`,
     lockReact:'Lock reactions', noReact:'The Regime plays no reactions',
     shield:'Solidarity Shield: cancel this reaction', shieldDone:'Cancelled by the Solidarity Shield.',
@@ -1230,7 +1237,7 @@ const UI = {
     spinConfirm:'Potvrdi Spin', spinNoPlay:'Režim ne igra Spin',
     spinActive:'Spin ove runde', spinEach:'na svaku kartu', spinNoneActive:'Režim ove runde ne igra Spin.',
     toConf:'Dalje: Sukob →', resolveFirst:'Prvo zatvori iskačući prozor.',
-    s3A:'3A · Karte akcija', s3B:'3B · Izvođenje', s3C:'3C · Reakcije',
+    s3A:'3A · Karte akcija', s3B:'3B · Izvođenje', rmCard:'Ukloni kartu', a_rmCard:'karta uklonjena', back:'← Nazad', s3C:'3C · Reakcije',
     cardsLead:'Unesite karte strategije koja je pobedila. Pobednik je strategija sa najvećim zbirom vrednosti spuštenih karata (nerešeno: dogovor, pa bacanje kockice).',
     cardsNote:'Karte ostalih strategija se ne unose: igrači ih fizički sklanjaju sa stola. Karta sa dve strategije računa se uz obe. Ako sve spuštene karte imaju istu taktiku, igraju se sve, pa ih sve unesite.',
     cardId:'Broj karte', addCard:'+ Dodaj kartu',
@@ -1256,7 +1263,7 @@ const UI = {
     badReact:n => `Reakcija ${n} ne postoji. Upiši 1–15.`,
     rLevel:(id,l) => `Reakcija #${id} je dostupna tek od P${l}.`,
     rCond9:'Reakcija #9 je dostupna samo ako su ranije u igri uspele #2 ili #3.',
-    rCond13:'Reakcija #13 je dostupna tek posle drugog izvlačenja karata lojalnosti.',
+    rCond13:'Reakcija #13 je dostupna tek posle drugog izvlačenja karata lojalnosti.', rCond13Half:'Reakcija #13 je dostupna tek u drugoj polovini igre.',
     rMax:n => `Na ovom nivou Režim ima najviše ${n} ${n===1?'reakciju':'reakcije'}.`,
     lockReact:'Zaključaj reakcije', noReact:'Režim ne igra reakcije',
     shield:'Štit solidarnosti: poništi ovu reakciju', shieldDone:'Poništeno Štitom solidarnosti.',
@@ -1814,7 +1821,7 @@ function renderPiles(){
   const flying = outro && outro.what === 'card' ? outro.id : null;
   const shownPile = S.pile.filter(p => !(flying && p.id === flying && p.round === S.round));
   if (S.phase === 5) pile.innerHTML = `<p class="pile-count">${S.pile.length} <span class="muted">· ${t('showList')} ›</span></p>`;   // end: secondary
-  else pile.innerHTML = shownPile.length ? `<div class="stack">${shownPile.map(pileCardHtml).join('')}</div>` : `<p class="empty">${t('pileEmpty')}</p>`;
+  else pile.innerHTML = shownPile.length ? `<div class="stack">${shownPile.map(pileCardHtml).join('')}</div><p class="rm-hint">${t('rmCard')} ›</p>` : `<p class="empty">${t('pileEmpty')}</p>`;
   pile.classList.toggle('clickable', S.pile.length > 0);
   const c = S.rd.conf, ctr = $('#counter');
   if (S.phase === 3 && c.stage === 'resolve' && c.play.length){ ctr.hidden = false; ctr.textContent = t('cardN')(Math.min(c.idx + 1, c.play.length), c.play.length); }
@@ -1826,6 +1833,16 @@ function openList(title, items){
   m.innerHTML = `<h2>${title}</h2><div class="list-cards">${items.join('')}</div><div class="row"><button type="button" class="btn" id="mClose">${t('close')}</button></div>`;
   $('#mClose').onclick = () => m.close(); m.oncancel = null;
   if (!m.open) m.showModal();
+}
+
+/* Successful cards: the game master can take one off the pile (its faction point goes too; track effects stay). */
+function openPile(){
+  openList(t('pileAll'), S.pile.map(p => `<div class="pile-item">${pileCardHtml(p)}<button type="button" class="btn ghost" data-rmpile="${p.id}">${t('rmCard')}</button></div>`));
+  $$('#modal [data-rmpile]').forEach(b => b.onclick = () => {
+    const id = +b.dataset.rmpile;
+    commit(t('a_rmCard') + ' #' + id, st => { st.pile = st.pile.filter(p => p.id !== id); st.discard.push({id, round:st.round, why:'removed'}); });
+    if (S.pile.length) openPile(); else $('#modal').close();
+  });
 }
 
 /* ------------------------------------------------------------------ step 0: setup */
@@ -1950,7 +1967,10 @@ function storyText(rd){
   return cap(out.join(' '));
 }
 /* Election projection – shown in Regroup before the victory check (stage 5), not in Context. */
+// scenario 1 is played without Loyalty cards: no draw notices, halfway poll, Permanent Defection or end reveal
+const loyaltyOn = () => !(S.scenario && S.scenario.id === 1);
 function loyaltyNote(){
+  if (!loyaltyOn()) return '';
   const half = S.scenario.rounds / 2;
   if (S.round === 1) return t('loy1');
   if (S.round === half + 1) return t('loy2')(half);
@@ -2020,7 +2040,7 @@ function enterPhase(st, n){
   const rd = st.rd;
   if (n >= 2) applyEvent(st);       // games saved before this change: the event was not applied yet
   if (n >= 3 && !rd.spinsConfirmed){ rd.spins = rd.spins || []; rd.spinsConfirmed = true; }
-  if (n === 4 && st.round === st.scenario.rounds / 2 && !rd.pollShown){ st.pending.push({type:'poll'}); rd.pollShown = true; st.pollSeen = true; }
+  if (n === 4 && st.scenario.id !== 1 && st.round === st.scenario.rounds / 2 && !rd.pollShown){ st.pending.push({type:'poll'}); rd.pollShown = true; st.pollSeen = true; }
   if (n !== 5) st.ended = null;
   st.phase = n;
 }
@@ -2523,7 +2543,7 @@ function bindConfrontation(){
       let err = null;
       if (!raw || !r) err = t('badReact')(raw || '?');
       else if (c.reactions.length >= reactionLimit(S)) err = t('rMax')(reactionLimit(S));
-      else { const why = reactionAllowed(S, r); if (why === 'level') err = t('rLevel')(r.id, r.minLevel); else if (why === 'cond9') err = t('rCond9'); else if (why === 'cond13') err = t('rCond13'); }
+      else { const why = reactionAllowed(S, r); if (why === 'level') err = t('rLevel')(r.id, r.minLevel); else if (why === 'cond9') err = t('rCond9'); else if (why === 'cond13') err = t(loyaltyOn() ? 'rCond13' : 'rCond13Half'); }
       if (err){ const w = $('#reactWarn'); w.textContent = err; w.hidden = false; $('#reactInput').setAttribute('aria-invalid','true'); toast(err, true); return; }
       reactDraft = '';
       commit(t('a_addReact') + ' #' + n, st => { st.rd.conf.reactions.push(n); });
@@ -2759,7 +2779,7 @@ function openLegend(){
 function renderBoardTools(){
   const box = $('#boardTools');
   box.hidden = !S.started; if (!S.started) return;
-  box.innerHTML = `<button type="button" class="btn ghost" id="legendBtn">${t('legendBtn')}</button>${S.pollSeen ? `<button type="button" class="btn ghost" id="pollBtn">${t('pollBtn')}</button>` : ''}`;
+  box.innerHTML = `<button type="button" class="btn ghost" id="legendBtn">${t('legendBtn')}</button>${S.pollSeen && loyaltyOn() ? `<button type="button" class="btn ghost" id="pollBtn">${t('pollBtn')}</button>` : ''}`;
   $('#legendBtn').onclick = openLegend;
   const pb = $('#pollBtn'); if (pb) pb.onclick = openPoll;
 }
@@ -2983,6 +3003,7 @@ function bindDie(){
   });
 }
 function loyaltyHtml(o){
+  if (!loyaltyOn()) return '';
   return `<section class="loyalty" id="loyalty"><p class="sec-label">${t('loyTitle')}</p><ul>${loyaltySides(S).map(x => {
     const win = x.side === o, why = t('loyWhy_' + x.card)(x.active);
     return `<li class="${win ? 'win' : 'lose'}" data-card="${x.card}"><span class="loy-name"><b>${esc(t('loy_' + x.card))}</b><small>${esc(t('loySide')[x.side])}${why ? ' · ' + esc(why) : ''}</small></span><span class="loy-res">${t(win ? 'loyWin' : 'loyLose')}</span></li>`;
@@ -3086,6 +3107,9 @@ function renderMain(){
     return;
   }
   renderPhase(main, S.phase, true);
+  // game master: Back is always there (every phase and step), one action at a time, same as Undo
+  main.insertAdjacentHTML('afterbegin', `<div class="back-row"><button type="button" class="skip" id="stepBack" ${H.length ? '' : 'disabled'}>${t('back')}</button></div>`);
+  $('#stepBack').onclick = () => { normAsk = false; spinDraft = []; undo(); };
   fitCards();
   renderDock();   // the floating copy must follow every redraw, also the partial ones (e.g. choosing a Spin target)
 }
@@ -3248,7 +3272,7 @@ $$('.ph').forEach(b => b.onclick = () => jumpPhase(+b.dataset.ph));
 const polBox = $('#polBox');
 polBox.onclick = () => openPolOverview();
 polBox.onkeydown = e => { if (e.key==='Enter' || e.key===' '){ e.preventDefault(); openPolOverview(); } };
-$('#pile').onclick = () => { if (S.pile.length) openList(t('pileAll'), S.pile.map(pileCardHtml)); };
+$('#pile').onclick = () => { if (S.pile.length) openPile(); };
 $('#modal').addEventListener('close', () => setTimeout(() => { if (S.pending.length && !$('#modal').open) renderPending(); }, 0));
 $('#modal').addEventListener('click', e => { const m = $('#modal'); if (e.target === m && m.dataset.kind === 'ui') m.close(); });
 document.addEventListener('keydown', e => {
