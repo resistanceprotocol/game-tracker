@@ -714,6 +714,10 @@ html.proj{font-size:clamp(17px,1.3vw,34px)}
 .back-row button:disabled{opacity:.4;cursor:default}
 .pile-item{display:grid;gap:.35rem;align-content:start}
 .rm-hint{margin:.4rem 0 0;font-size:.78rem;color:var(--muted);text-align:right}
+.thr-timer{display:flex;align-items:center;gap:.8rem;margin:.6rem 0;padding:.5rem .8rem;border:2px solid var(--ink);border-radius:10px;background:#fff}
+.thr-timer output{font:900 2.4rem/1 var(--display);font-variant-numeric:tabular-nums}
+.thr-timer span{flex:1;font-weight:600}
+.thr-timer.done output,.thr-timer.done span{color:var(--red-text)}
 
 </style>
 </head>
@@ -1129,7 +1133,7 @@ const UI = {
     loy1:'Loyalty: every Resistance player gets their first Loyalty card this round.',
     loy2:h => `Loyalty: the second Loyalty card is drawn now (after round ${h}). Each player keeps one of the two.`,
     /* negotiation */
-    negTitle:'Negotiation', negTotal:'Negotiation time', negTeam:'Team turn', negNoTeam:'No internal team talks in this round. There is no time for them.', negStart:'Start', negAgain:'Start again', negUp:'Time is up', negLead:'The Resistance players negotiate (the Regime listens) and place their Action cards face down. When all cards are down, press the button.',
+    negTitle:'Negotiation', negTotal:'Negotiation time', negTeam:'Team turn', negNoTeam:'No internal team talks in this round. There is no time for them.', negStart:'Start', negAgain:'Start again', negUp:'Time is up', thrTime:'to reach consensus', negLead:'The Resistance players negotiate (the Regime listens) and place their Action cards face down. When all cards are down, press the button.',
     noNeg:'Reaction #5 last round: no Resistance negotiation this round.',
     cardsPlaced:'Cards placed', cardsLocked:'Cards are placed. The commitment is locked.',
     spinTitle:'Spin', spinLead:(n,l) => `At P${l} the Regime may play up to ${n} Spin${n===1?'':'s'}. Pick the target${n===1?'':'s'}.`,
@@ -1224,7 +1228,7 @@ const UI = {
     stop:'Zaustavi',
     loy1:'Lojalnost: svaki igrač Otpora ove runde dobija prvu kartu lojalnosti.',
     loy2:h => `Lojalnost: sada se vuče druga karta lojalnosti (posle ${h}. runde). Svaki igrač zadržava jednu od dve.`,
-    negTitle:'Pregovaranje', negTotal:'Vreme za pregovore', negTeam:'Red tima', negNoTeam:'U ovoj rundi nema internih dogovora u timu. Nema vremena za njih.', negStart:'Pokreni', negAgain:'Pokreni ponovo', negUp:'Vreme je isteklo', negLead:'Igrači Otpora pregovaraju (Režim sluša) i licem nadole spuštaju karte akcija. Kad su sve karte spuštene, pritisnite dugme.',
+    negTitle:'Pregovaranje', negTotal:'Vreme za pregovore', negTeam:'Red tima', negNoTeam:'U ovoj rundi nema internih dogovora u timu. Nema vremena za njih.', negStart:'Pokreni', negAgain:'Pokreni ponovo', negUp:'Vreme je isteklo', thrTime:'za konsenzus', negLead:'Igrači Otpora pregovaraju (Režim sluša) i licem nadole spuštaju karte akcija. Kad su sve karte spuštene, pritisnite dugme.',
     noNeg:'Reakcija #5 iz prošle runde: ove runde nema pregovora Otpora.',
     cardsPlaced:'Karte su spuštene', cardsLocked:'Karte su spuštene. Obaveza je zaključana.',
     spinTitle:'Spin', spinLead:(n,l) => `Na P${l} Režim može da odigra do ${n} Spin${n===1?'':'a'}. Izaberi ${n===1?'metu':'mete'}.`,
@@ -3134,6 +3138,26 @@ function srcText(src){
   if (src.kind === 'reaction') return t('src_react')(src.id, L(REACTION(src.id).name));
   return '';
 }
+/* 30 s for the Resistance consensus. It starts when the choice is first shown and is saved with the window,
+   so a redraw or a refresh does not restart it. Nothing is chosen automatically when it runs out. */
+const THR_SECONDS = 30;
+const thrLeft = x => Math.max(0, THR_SECONDS - Math.floor((Date.now() - x.start) / 1000));
+function thrTimerHtml(p, open){
+  const key = open.side + '-' + open.level;
+  if (!p.timer || p.timer.key !== key){ p.timer = {key, start: Date.now()}; save(); }
+  const left = thrLeft(p.timer);
+  return `<div class="thr-timer${left ? '' : ' done'}" id="thrTimer"><output>${fmtTime(left)}</output>
+    <span>${left ? t('thrTime') : t('negUp')}</span><button type="button" class="btn ghost" data-thrtime>${t('negAgain')}</button></div>`;
+}
+setInterval(() => {
+  const el = $('#thrTimer'), x = S.pending[0] && S.pending[0].timer;
+  if (!el || !x || !$('#modal').open) return;
+  const left = thrLeft(x);
+  el.querySelector('output').textContent = fmtTime(left);
+  el.querySelector('span').textContent = left ? t('thrTime') : t('negUp');
+  el.classList.toggle('done', !left);
+  if (!left && !x.alarmed){ x.alarmed = true; save(); beep(); }
+}, 250);
 function levelPopup(p){
   const a = p.from, b = p.to;
   const row = (label, x, y) => `<tr class="${x!==y?'chg':''}"><th>${label}</th><td>${x}</td><td>${y}</td></tr>`;
@@ -3156,6 +3180,7 @@ function levelPopup(p){
     const th = R.thresholds[open.side][open.level], res = open.side === 'resistance';
     const group = (title, plus) => `<div class="thr-group"><p class="eyebrow">${title}</p>${th.options.map(([k,v],i) => (v > 0) !== plus ? '' :
       `<button type="button" class="btn thr-opt" data-opt="${i}"><b>${k} ${sgn(v)}</b><small>${esc(t('trk')[k])}</small></button>`).join('')}</div>`;
+    if (res) html += thrTimerHtml(p, open);
     html += `<div class="thr-choice"><p><b>${t('thrHead')(open.level)}</b></p><p>${res ? t('thrWhoRes') : t('thrWhoReg')}</p>
       <div class="thr-groups">${group(res ? t('thrBoostRes') : t('thrBoostReg'), true)}${group(res ? t('thrHitReg') : t('thrHitRes'), false)}</div>
       ${res ? `<button type="button" class="btn ghost thr-none" data-opt="none">${t('thrNone')}</button>` : ''}</div>`;
@@ -3187,6 +3212,7 @@ function renderPending(){
       if (!st.pending[0].thresholds.length) st.pending.shift();             // the choice closes the window
     });
   });
+  const again = m.querySelector('[data-thrtime]'); if (again) again.onclick = () => { delete S.pending[0].timer; renderPending(); };
   if (!m.open) m.showModal();
   // no choice may be pre-focused: a second Enter after typing a number must not pick a threshold bonus (or Undo)
   m.tabIndex = -1; m.focus();
