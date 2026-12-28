@@ -576,12 +576,9 @@ details.how p{text-align:left}
 .mod .tic{flex:none;color:var(--ink2,#3a342c)}
 .mod .mn{flex:1;min-width:0;overflow-wrap:anywhere}
 .mod b{font:900 1.15rem/1 var(--display);font-variant-numeric:tabular-nums}
-.mod.pos{background:#d7efe5;border-color:#0b6b4d}.mod.pos b{color:#0b6b4d}
-.mod.neg{background:#f6dadb;border-color:#9d1c24}.mod.neg b{color:#9d1c24}
-.mod.zero{background:transparent}.mod.zero b{color:var(--muted);font-weight:600}
-.mod:not([style]){border-left-width:1px}.mod:not([style]).pos{border-left-color:#0b6b4d}.mod:not([style]).neg{border-left-color:#9d1c24}
-/* Power Control is the yellow strategy: its tile stays yellow whatever the value (green / red would hide the colour) */
-.mod[data-mod="s:PC"]{background:#fbe8ae;border-color:var(--PC)}.mod[data-mod="s:PC"] b{color:var(--ink)}
+/* the tiles keep their own look (strategy colour on the left edge, tactics plain); only the number shows the effect */
+.mod.pos b{color:#0b6b4d}.mod.neg b{color:#9d1c24}.mod.zero b{color:var(--muted);font-weight:600}
+.mod:not([style]){border-left-width:1px}
 .mod[aria-expanded="true"]{box-shadow:0 0 0 2px var(--ink)}
 .mod-detail{margin:.5rem 0 0;padding:.5rem .6rem;list-style:none;background:#fff;border:1px solid var(--line2,rgba(27,24,20,.28));border-radius:7px;font-size:.84rem;line-height:1.4}
 .mod-detail li+li{margin-top:.25rem}
