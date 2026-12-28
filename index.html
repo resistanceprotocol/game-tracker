@@ -310,6 +310,7 @@ p{margin:0}
 .timer.done output{color:var(--red-text);animation:blink 1s steps(2) 4}
 @keyframes blink{50%{opacity:.25}}
 .timer .row{display:flex;flex-wrap:wrap;gap:.6rem}
+.neg-timers{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.8rem;margin-bottom:.8rem}
 .meter{height:14px;border:2px solid var(--ink);border-radius:7px;overflow:hidden}
 .meter i{display:block;height:100%;background:var(--red);transition:width .25s linear}
 .tmsg{font-weight:700}
@@ -1124,7 +1125,7 @@ const UI = {
     loy1:'Loyalty: every Resistance player gets their first Loyalty card this round.',
     loy2:h => `Loyalty: the second Loyalty card is drawn now (after round ${h}). Each player keeps one of the two.`,
     /* negotiation */
-    negTitle:'Negotiation', negLead:'The Resistance players negotiate (the Regime listens) and place their Action cards face down. When all cards are down, press the button.',
+    negTitle:'Negotiation', negTotal:'Negotiation time', negTeam:'Team turn', negStart:'Start', negAgain:'Start again', negUp:'Time is up', negLead:'The Resistance players negotiate (the Regime listens) and place their Action cards face down. When all cards are down, press the button.',
     noNeg:'Reaction #5 last round: no Resistance negotiation this round.',
     cardsPlaced:'Cards placed', cardsLocked:'Cards are placed. The commitment is locked.',
     spinTitle:'Spin', spinLead:(n,l) => `At P${l} the Regime may play up to ${n} Spin${n===1?'':'s'}. Pick the target${n===1?'':'s'}.`,
@@ -1219,7 +1220,7 @@ const UI = {
     stop:'Zaustavi',
     loy1:'Lojalnost: svaki igrač Otpora ove runde dobija prvu kartu lojalnosti.',
     loy2:h => `Lojalnost: sada se vuče druga karta lojalnosti (posle ${h}. runde). Svaki igrač zadržava jednu od dve.`,
-    negTitle:'Pregovaranje', negLead:'Igrači Otpora pregovaraju (Režim sluša) i licem nadole spuštaju karte akcija. Kad su sve karte spuštene, pritisnite dugme.',
+    negTitle:'Pregovaranje', negTotal:'Vreme za pregovore', negTeam:'Red tima', negStart:'Pokreni', negAgain:'Pokreni ponovo', negUp:'Vreme je isteklo', negLead:'Igrači Otpora pregovaraju (Režim sluša) i licem nadole spuštaju karte akcija. Kad su sve karte spuštene, pritisnite dugme.',
     noNeg:'Reakcija #5 iz prošle runde: ove runde nema pregovora Otpora.',
     cardsPlaced:'Karte su spuštene', cardsLocked:'Karte su spuštene. Obaveza je zaključana.',
     spinTitle:'Spin', spinLead:(n,l) => `Na P${l} Režim može da odigra do ${n} Spin${n===1?'':'a'}. Izaberi ${n===1?'metu':'mete'}.`,
@@ -1521,7 +1522,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const KEY = 'rp-gt-state', HKEY = 'rp-gt-history', HMAX = 60;
 function freshConf(){ return { stage:'enter', cards:[], winner:null, choose:null, play:[], idx:0, results:[], reactions:[], ridx:0, rresults:[], normUsed:false, shieldUsed:false }; }
 function freshRound(){ return { eventId:null, ctxTracks:null, ctxAI:{}, eventApplied:false, cardsPlaced:false, spins:[], spinsConfirmed:false, freeRetreat:false, conf:freshConf(),
-                                 retreat:null, victory:null, recapAI:{} }; }
+                                 retreat:null, neg:{}, victory:null, recapAI:{} }; }
 function freshState(){
   return { v:1, started:false, scenario:null, tracks:null, round:1, phase:0,
            rd:freshRound(), pending:[], thresholdsUsed:[], defectionAnnounced:false,
@@ -2145,11 +2146,37 @@ async function writeAI(btn){
 }
 
 /* ------------------------------------------------------------------ phase 2: Negotiation */
+/* Two countdowns, both shorter each round: the whole negotiation 120 s (-10 per round),
+   one team's turn 30 s (-5 per round, never under 5). Saved with the round, so a refresh keeps them running. */
+const NEG_TIME = { total: r => Math.max(10, 120 - 10 * (r - 1)), team: r => Math.max(5, 30 - 5 * (r - 1)) };
+const negLeft = x => Math.max(0, x.total - Math.floor((Date.now() - x.start) / 1000));
+function negTimerHtml(k){
+  const x = (S.rd.neg || {})[k], total = x ? x.total : NEG_TIME[k](S.round), left = x ? negLeft(x) : total;
+  return `<div class="timer${x && left === 0 ? ' done' : ''}" id="neg-${k}">
+    <p class="eyebrow">${t(k === 'total' ? 'negTotal' : 'negTeam')} · ${total} s</p>
+    <output>${fmtTime(left)}</output>
+    <div class="meter" aria-hidden="true"><i style="width:${left / total * 100}%"></i></div>
+    <div class="row"><button type="button" class="btn big" data-neg="${k}">${t(x ? 'negAgain' : 'negStart')}</button>
+      ${x ? `<button type="button" class="btn ghost" data-negstop="${k}">${t('stopTimer')}</button>` : ''}</div>
+    <p class="tmsg">${x && left === 0 ? t('negUp') : ''}</p></div>`;
+}
+setInterval(() => {
+  if (!S.started || S.phase !== 2) return;
+  for (const k of ['total', 'team']){
+    const x = (S.rd.neg || {})[k], el = $('#neg-' + k);
+    if (!x || !el) continue;
+    const left = negLeft(x);
+    el.querySelector('output').textContent = fmtTime(left);
+    el.querySelector('.meter i').style.width = (left / x.total * 100) + '%';
+    if (left === 0 && !x.alarmed){ mutate(st => { st.rd.neg[k].alarmed = true; }); beep(); }
+  }
+}, 250);
 let spinDraft = [];
 function renderNegotiation(box, live){
   const rd = S.rd, lv = polLevel(S.tracks.POL), n = spinsAt(lv);
   let html = `<h2>${t('negTitle')}</h2>${regimeCapHtml()}`;
   if (carryHas(S, 'noNegotiation')) html += `<p class="notice">${t('noNeg')}</p>`;
+  if (!carryHas(S, 'noNegotiation')) html += `<div class="neg-timers">${negTimerHtml('total')}${negTimerHtml('team')}</div>`;
   html += `<section class="step first"><p class="lead-s">${t('negLead')}</p>`;
   html += rd.cardsPlaced ? `<p class="done-line">✓ ${t('cardsLocked')}</p>`
                          : `<div class="actions left"><button type="button" class="btn big" id="cardsBtn">${t('cardsPlaced')}</button></div>`;
@@ -2175,6 +2202,8 @@ function renderNegotiation(box, live){
   html += `<div class="actions"><button type="button" class="btn big red" id="toConf" ${ready?'':'disabled'}>${t('toConf')}</button></div>`;
   box.innerHTML = html;
   if (!live) return;
+  $$('#main [data-neg]').forEach(b => b.onclick = () => { const k = b.dataset.neg; mutate(st => { st.rd.neg = Object.assign({}, st.rd.neg, {[k]: {start: Date.now(), total: NEG_TIME[k](st.round)}}); }); });
+  $$('#main [data-negstop]').forEach(b => b.onclick = () => { const k = b.dataset.negstop; mutate(st => { delete st.rd.neg[k]; }); });
   const cb = $('#cardsBtn'); if (cb) cb.onclick = () => { spinDraft = []; commit(t('a_cards'), st => { st.rd.cardsPlaced = true; if (spinsAt(polLevel(st.tracks.POL)) === 0){ st.rd.spins = []; st.rd.spinsConfirmed = true; } }); };
   $$('#main [data-spin]').forEach(b => b.onclick = () => {
     const id = +b.dataset.spin;
